@@ -52,9 +52,12 @@ public class GameEngine : IAsyncDisposable
     private readonly List<Enemy> _enemies = [];
     public IReadOnlyList<Enemy> Enemies => _enemies;
 
-    public BossEnemy? CurrentBoss { get; private set; }
+    private readonly List<BossEnemy> _bosses = [];
+    public IReadOnlyList<BossEnemy> Bosses => _bosses;
+    public BossEnemy? CurrentBoss => TargetEnemy as BossEnemy ?? _bosses.FirstOrDefault();
     public Enemy? TargetEnemy { get; private set; }
     public bool LastKeyWasError { get; private set; }
+    public double HealFlashTimer { get; private set; } = 0.0;
 
     // Visual FX
     private readonly List<Particle> _particles = [];
@@ -97,18 +100,26 @@ public class GameEngine : IAsyncDisposable
         BossPenaltyFlashTimer = 0;
 
         CurrentWave = 1;
+        TotalNormalWaves = difficulty switch
+        {
+            Difficulty.Easy => 5,
+            Difficulty.Medium => 7,
+            Difficulty.Hard => 10,
+            _ => 7
+        };
         EnemiesSpawnedInWave = 0;
         TotalEnemiesInWave = CalculateEnemiesForWave(CurrentWave);
         SpawnTimer = 0.5; // Quick initial spawn
 
         Stats.Reset();
         _enemies.Clear();
+        _bosses.Clear();
         _particles.Clear();
         _lasers.Clear();
         _shockwaves.Clear();
         TargetEnemy = null;
-        CurrentBoss = null;
         LastKeyWasError = false;
+        HealFlashTimer = 0;
         ScreenShakeTimer = 0;
 
         State = GameState.Playing;
@@ -134,7 +145,7 @@ public class GameEngine : IAsyncDisposable
     {
         if (State is GameState.Paused)
         {
-            State = CurrentBoss != null ? GameState.BossFight : GameState.Playing;
+            State = _bosses.Count > 0 ? GameState.BossFight : GameState.Playing;
             _frameStopwatch.Restart();
             NotifyStateChanged();
         }
@@ -144,12 +155,13 @@ public class GameEngine : IAsyncDisposable
     {
         await StopGameLoopAsync();
         _enemies.Clear();
+        _bosses.Clear();
         _particles.Clear();
         _lasers.Clear();
         _shockwaves.Clear();
         TargetEnemy = null;
-        CurrentBoss = null;
         LastKeyWasError = false;
+        HealFlashTimer = 0;
         ScreenShakeTimer = 0;
         State = GameState.Ready;
         NotifyStateChanged();
@@ -235,6 +247,12 @@ public class GameEngine : IAsyncDisposable
             BossPenaltyFlashTimer = Math.Max(0, BossPenaltyFlashTimer - dt);
         }
 
+        // Heal flash decay
+        if (HealFlashTimer > 0)
+        {
+            HealFlashTimer = Math.Max(0, HealFlashTimer - dt);
+        }
+
         // Shield regeneration logic
         ShieldRegenTimer += dt;
         if (ShieldRegenTimer >= ShieldRegenDelay && PlayerShield < PlayerMaxShield)
@@ -304,7 +322,12 @@ public class GameEngine : IAsyncDisposable
         {
             if (EnemiesSpawnedInWave >= TotalEnemiesInWave && _enemies.Count == 0)
             {
-                if (CurrentWave < TotalNormalWaves)
+                if (Difficulty == Difficulty.Hard && CurrentWave % 5 == 0)
+                {
+                    // On Hard, every 5th wave triggers a Double Boss Fight!
+                    await TriggerBossFightAsync(bossCount: 2);
+                }
+                else if (CurrentWave < TotalNormalWaves)
                 {
                     CurrentWave++;
                     EnemiesSpawnedInWave = 0;
@@ -313,19 +336,23 @@ public class GameEngine : IAsyncDisposable
                 }
                 else
                 {
-                    // All standard waves cleared -> Trigger Boss Fight!
-                    await TriggerBossFightAsync();
+                    // Final wave cleared -> Trigger Boss Fight!
+                    await TriggerBossFightAsync(bossCount: 1);
                 }
             }
         }
         else if (Mode == GameMode.Endless)
         {
-            // In endless mode, trigger a boss at milestone waves or every 5 waves
+            // In endless mode, trigger a boss at milestone waves (every 5th on Hard for double boss, every 4th otherwise)
             if (EnemiesSpawnedInWave >= TotalEnemiesInWave && _enemies.Count == 0)
             {
-                if (CurrentWave % 4 == 0)
+                if (Difficulty == Difficulty.Hard && CurrentWave % 5 == 0)
                 {
-                    await TriggerBossFightAsync();
+                    await TriggerBossFightAsync(bossCount: 2);
+                }
+                else if (Difficulty != Difficulty.Hard && CurrentWave % 4 == 0)
+                {
+                    await TriggerBossFightAsync(bossCount: 1);
                 }
                 else
                 {
@@ -340,24 +367,26 @@ public class GameEngine : IAsyncDisposable
 
     private async Task UpdateBossFightStateAsync(double dt)
     {
-        if (CurrentBoss == null) return;
+        if (_bosses.Count == 0) return;
 
-        CurrentBoss.AdvanceTime(dt);
-
-        // Check if boss time expired
-        if (CurrentBoss.IsTimeExpired)
+        foreach (var boss in _bosses)
         {
-            // Boss unleashes core blast (-0.5 heart)
-            await TriggerHeartDamageAsync(0.5);
-            if (CurrentHearts <= 0)
+            boss.AdvanceTime(dt);
+
+            if (boss.IsTimeExpired)
             {
-                await TriggerGameOverAsync();
-                return;
+                // Boss unleashes core blast (-0.5 heart)
+                await TriggerHeartDamageAsync(0.5);
+                if (CurrentHearts <= 0)
+                {
+                    await TriggerGameOverAsync();
+                    return;
+                }
+                // Reset boss timer with penalty
+                boss.TimeRemainingSeconds = Config.BossTimeLimitSeconds * 0.5;
+                TriggerScreenShake(0.05);
+                await _sound.PlayBossAlarmAsync();
             }
-            // Reset boss timer with penalty
-            CurrentBoss.TimeRemainingSeconds = Config.BossTimeLimitSeconds * 0.5;
-            TriggerScreenShake(0.05);
-            await _sound.PlayBossAlarmAsync();
         }
     }
 
@@ -427,18 +456,25 @@ public class GameEngine : IAsyncDisposable
     {
         EnemiesSpawnedInWave++;
 
-        // Determine enemy type based on wave & difficulty
+        // Determine enemy type based on wave, difficulty & player health (comeback healer mechanic)
         EnemyType type = EnemyType.Drone;
-        int roll = _rnd.Next(100);
-
-        if (roll < 30)
-            type = EnemyType.Scout;
-        else if (roll < 70)
-            type = EnemyType.Drone;
-        else if (roll < 90)
-            type = EnemyType.Glitch;
+        double healerChance = CurrentHearts <= 2.5 ? 0.22 : (CurrentHearts < MaxHearts ? 0.10 : 0.04);
+        if (_rnd.NextDouble() < healerChance)
+        {
+            type = EnemyType.Healer;
+        }
         else
-            type = EnemyType.Cruiser;
+        {
+            int roll = _rnd.Next(100);
+            if (roll < 30)
+                type = EnemyType.Scout;
+            else if (roll < 70)
+                type = EnemyType.Drone;
+            else if (roll < 90)
+                type = EnemyType.Glitch;
+            else
+                type = EnemyType.Cruiser;
+        }
 
         var activeWords = _enemies.Select(e => e.Word).ToList();
         string word = _wordBank.GetWord(Difficulty, type, activeWords);
@@ -465,6 +501,11 @@ public class GameEngine : IAsyncDisposable
             speed *= 1.05;
             basePoints = 200;
         }
+        else if (type == EnemyType.Healer)
+        {
+            speed *= 0.92;
+            basePoints = 150;
+        }
 
         var enemy = new Enemy
         {
@@ -482,20 +523,43 @@ public class GameEngine : IAsyncDisposable
         _enemies.Add(enemy);
     }
 
-    private async Task TriggerBossFightAsync()
+    private async Task TriggerBossFightAsync(int bossCount = 1)
     {
         State = GameState.BossFight;
         TargetEnemy = null;
         _enemies.Clear();
+        _bosses.Clear();
 
-        string sentence = _wordBank.GetBossSentence(Difficulty, CurrentWave);
-        var boss = new BossEnemy();
-        boss.InitializeSentence(sentence, Config.BossTimeLimitSeconds);
+        if (bossCount <= 1)
+        {
+            string sentence = _wordBank.GetBossSentence(Difficulty, CurrentWave);
+            var boss = new BossEnemy { X = 50.0, Y = 24.0, IsTargeted = true };
+            boss.InitializeSentence(sentence, Config.BossTimeLimitSeconds);
+            _bosses.Add(boss);
+            TargetEnemy = boss;
+        }
+        else
+        {
+            string s1 = _wordBank.GetBossSentence(Difficulty, CurrentWave);
+            string s2 = _wordBank.GetBossSentence(Difficulty, CurrentWave + 1);
 
-        CurrentBoss = boss;
-        TargetEnemy = boss;
+            // Ensure the 2 bosses start with distinct first letters for unambiguous auto-lock
+            for (int attempt = 0; attempt < 8 && (s2 == s1 || s2[0] == s1[0]); attempt++)
+            {
+                s2 = _wordBank.GetBossSentence(Difficulty, CurrentWave + attempt + 2);
+            }
 
-        TriggerScreenShake(0.7);
+            var boss1 = new BossEnemy { X = 28.0, Y = 22.0, BossName = "CORE ALPHA" };
+            boss1.InitializeSentence(s1, Config.BossTimeLimitSeconds + 10.0);
+
+            var boss2 = new BossEnemy { X = 72.0, Y = 22.0, BossName = "CORE OMEGA" };
+            boss2.InitializeSentence(s2, Config.BossTimeLimitSeconds + 10.0);
+
+            _bosses.Add(boss1);
+            _bosses.Add(boss2);
+        }
+
+        TriggerScreenShake(0.05);
         await _sound.PlayBossAlarmAsync();
     }
 
@@ -508,8 +572,8 @@ public class GameEngine : IAsyncDisposable
         if (char.IsControl(inputChar))
             return;
 
-        // If in Boss Fight, boss is always active target
-        if (State == GameState.BossFight && CurrentBoss != null)
+        // If in Boss Fight, route to locked boss or auto-lock matching boss
+        if (State == GameState.BossFight && _bosses.Count > 0)
         {
             await ProcessBossKeystrokeAsync(inputChar);
             return;
@@ -560,7 +624,7 @@ public class GameEngine : IAsyncDisposable
         if (State is not (GameState.Playing or GameState.BossFight))
             return;
 
-        if (State == GameState.BossFight && CurrentBoss != null)
+        if (State == GameState.BossFight && _bosses.Count > 0)
         {
             await ProcessBossKeystrokeAsync(' ');
             return;
@@ -577,34 +641,69 @@ public class GameEngine : IAsyncDisposable
 
     private async Task ProcessBossKeystrokeAsync(char inputChar)
     {
-        if (CurrentBoss == null) return;
+        if (_bosses.Count == 0) return;
 
-        int prevWordIndex = CurrentBoss.CurrentWordIndex;
-        bool matched = CurrentBoss.RegisterKeystroke(inputChar);
+        BossEnemy? boss = TargetEnemy as BossEnemy;
+        if (boss == null || !_bosses.Contains(boss))
+        {
+            if (_bosses.Count == 1)
+            {
+                boss = _bosses[0];
+                TargetEnemy = boss;
+                boss.IsTargeted = true;
+            }
+            else
+            {
+                // Auto-lock onto the boss whose next expected char matches inputChar
+                boss = _bosses.FirstOrDefault(b =>
+                    b.TypedProgress < b.Sentence.Length &&
+                    char.ToUpperInvariant(b.Sentence[b.TypedProgress]) == char.ToUpperInvariant(inputChar));
+
+                if (boss != null)
+                {
+                    TargetEnemy = boss;
+                    boss.IsTargeted = true;
+                }
+                else
+                {
+                    // Neither boss matched: apply -1.0s penalty to active bosses
+                    foreach (var b in _bosses)
+                    {
+                        b.TimeRemainingSeconds = Math.Max(0.0, b.TimeRemainingSeconds - 1.0);
+                    }
+                    BossPenaltyFlashTimer = 0.25;
+                    await RegisterFailedKeystrokeAsync();
+                    return;
+                }
+            }
+        }
+
+        int prevWordIndex = boss.CurrentWordIndex;
+        bool matched = boss.RegisterKeystroke(inputChar);
         if (matched)
         {
             LastKeyWasError = false;
             Stats.RegisterKeypress(correct: true);
-            SpawnLaserBeam(CurrentBoss.X, CurrentBoss.Y, "#38BDF8");
-            SpawnImpactSparks(CurrentBoss.X, CurrentBoss.Y, 3);
+            SpawnLaserBeam(boss.X, boss.Y, "#38BDF8");
+            SpawnImpactSparks(boss.X, boss.Y, 3);
             await _sound.PlayKeystrokeAsync();
 
-            if (CurrentBoss.CurrentWordIndex > prevWordIndex || CurrentBoss.IsDestroyed)
+            if (boss.CurrentWordIndex > prevWordIndex || boss.IsDestroyed)
             {
-                SpawnShatter(CurrentBoss.X, CurrentBoss.Y, 14);
-                SpawnShockwave(CurrentBoss.X, CurrentBoss.Y, "#38BDF8", 9.0);
+                SpawnShatter(boss.X, boss.Y, 14);
+                SpawnShockwave(boss.X, boss.Y, "#38BDF8", 9.0);
                 TriggerScreenShake(0.05);
             }
 
-            if (CurrentBoss.IsDestroyed)
+            if (boss.IsDestroyed)
             {
-                await HandleBossDefeatedAsync();
+                await HandleSingleBossDefeatedAsync(boss);
             }
         }
         else
         {
             // Boss mistype penalty: deduct 1.0s from boss timer and flash subtle feedback
-            CurrentBoss.TimeRemainingSeconds = Math.Max(0.0, CurrentBoss.TimeRemainingSeconds - 1.0);
+            boss.TimeRemainingSeconds = Math.Max(0.0, boss.TimeRemainingSeconds - 1.0);
             BossPenaltyFlashTimer = 0.25;
             await RegisterFailedKeystrokeAsync();
         }
@@ -649,6 +748,13 @@ public class GameEngine : IAsyncDisposable
 
         Stats.RegisterWordDefeated(enemy.PointsValue);
 
+        if (enemy.Type == EnemyType.Healer && CurrentHearts < MaxHearts)
+        {
+            CurrentHearts = Math.Min(MaxHearts, Math.Round((CurrentHearts + 0.25) * 4.0) / 4.0);
+            PlayerHealth = (int)Math.Ceiling((CurrentHearts / MaxHearts) * PlayerMaxHealth);
+            HealFlashTimer = 0.6;
+        }
+
         SpawnShatter(enemy.X, enemy.Y, 12);
         SpawnShockwave(enemy.X, enemy.Y, "#38BDF8", 7.5);
         await _sound.PlayEnemyDestroyedAsync(enemy.Type);
@@ -659,26 +765,35 @@ public class GameEngine : IAsyncDisposable
         }
     }
 
-    private async Task HandleBossDefeatedAsync()
+    private async Task HandleSingleBossDefeatedAsync(BossEnemy boss)
     {
-        if (CurrentBoss == null) return;
-
         Stats.BossesDefeated++;
-        Stats.RegisterWordDefeated(CurrentBoss.PointsValue);
+        Stats.RegisterWordDefeated(boss.PointsValue);
         TriggerScreenShake(0.05);
-        SpawnShatter(CurrentBoss.X, CurrentBoss.Y, 15);
-        SpawnShockwave(CurrentBoss.X, CurrentBoss.Y, "#38BDF8", 12.0);
+        SpawnShatter(boss.X, boss.Y, 15);
+        SpawnShockwave(boss.X, boss.Y, "#38BDF8", 12.0);
         await _sound.PlayBossDefeatedAsync();
 
-        if (Mode == GameMode.Normal)
+        _bosses.Remove(boss);
+        if (TargetEnemy == boss)
+        {
+            TargetEnemy = null;
+        }
+
+        // Only advance wave / trigger victory once ALL bosses on this wave are defeated
+        if (_bosses.Count > 0)
+        {
+            return;
+        }
+
+        if (Mode == GameMode.Normal && CurrentWave >= TotalNormalWaves)
         {
             State = GameState.Victory;
             await _sound.PlayVictoryAsync();
         }
         else
         {
-            // In endless mode, celebrate boss defeat and ramp up next wave cycle!
-            CurrentBoss = null;
+            // Advance to next wave (e.g., Wave 5 -> Wave 6 on Hard, or next Endless wave)
             TargetEnemy = null;
             CurrentWave++;
             EnemiesSpawnedInWave = 0;
@@ -834,11 +949,23 @@ public class GameEngine : IAsyncDisposable
 
     public void UntargetCurrentEnemy()
     {
-        if (TargetEnemy != null && State != GameState.BossFight)
+        if (TargetEnemy != null)
         {
-            TargetEnemy.ResetProgress();
-            TargetEnemy = null;
-            NotifyStateChanged();
+            if (State == GameState.BossFight && _bosses.Count > 1 && TargetEnemy is BossEnemy)
+            {
+                // Allow switching between bosses when double-bossing without resetting sentence progress
+                TargetEnemy.IsTargeted = false;
+                TargetEnemy = null;
+                NotifyStateChanged();
+                return;
+            }
+
+            if (State != GameState.BossFight)
+            {
+                TargetEnemy.ResetProgress();
+                TargetEnemy = null;
+                NotifyStateChanged();
+            }
         }
     }
 

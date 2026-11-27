@@ -3,52 +3,60 @@
 <!-- Boss Wireframe Icon pinned directly at (Boss.X%, Boss.Y%) so laser/shatter impacts align dead-center -->
 <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none select-none z-20"
      style="left: @(Boss.X)%; top: @(Boss.Y)%;">
-    <div class="relative w-20 h-20 flex items-center justify-center">
-        <!-- Subtle corner lock brackets -->
-        <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
-        <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
-        <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
-        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+    <div class="relative @(IsDoubleBoss ? "w-16 h-16" : "w-20 h-20") flex items-center justify-center">
+        <!-- Subtle corner lock brackets (highlighted when targeted) -->
+        @if (Boss.IsTargeted || !IsDoubleBoss)
+        {
+            <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+            <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+            <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+        }
 
-        <svg viewBox="0 0 80 80" class="w-16 h-16">
-            <!-- Outer sharp octagon (2px stroke in #F4F4F5) -->
+        @{
+            string outerStroke = (Boss.IsTargeted || !IsDoubleBoss) ? "#F4F4F5" : "#71717A";
+            string innerStroke = HasPenaltyFlash ? "#EF4444" : ((Boss.IsTargeted || !IsDoubleBoss) ? "#38BDF8" : "#71717A");
+        }
+
+        <svg viewBox="0 0 80 80" class="@(IsDoubleBoss ? "w-14 h-14" : "w-16 h-16")">
+            <!-- Outer sharp octagon (2px stroke) -->
             <polygon points="26,6 54,6 74,26 74,54 54,74 26,74 6,54 6,26"
-                     fill="none" stroke="#F4F4F5" stroke-width="2" stroke-linejoin="miter" />
+                     fill="none" stroke="@outerStroke" stroke-width="2" stroke-linejoin="miter" />
 
-            <!-- Inner diamond core (1.5px stroke in #38BDF8) -->
+            <!-- Inner diamond core (1.5px stroke) -->
             <polygon points="40,16 64,40 40,64 16,40"
-                     fill="none" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" stroke-linejoin="miter" />
+                     fill="none" stroke="@innerStroke" stroke-width="1.5" stroke-linejoin="miter" />
 
             <!-- Crown & crosshair ticks -->
-            <line x1="40" y1="2" x2="40" y2="12" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
-            <line x1="40" y1="68" x2="40" y2="78" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
-            <line x1="2" y1="40" x2="12" y2="40" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
-            <line x1="68" y1="40" x2="78" y2="40" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
+            <line x1="40" y1="2" x2="40" y2="12" stroke="@innerStroke" stroke-width="1.5" />
+            <line x1="40" y1="68" x2="40" y2="78" stroke="@innerStroke" stroke-width="1.5" />
+            <line x1="2" y1="40" x2="12" y2="40" stroke="@innerStroke" stroke-width="1.5" />
+            <line x1="68" y1="40" x2="78" y2="40" stroke="@innerStroke" stroke-width="1.5" />
 
             <!-- Inner reticle dot -->
-            <rect x="38" y="38" width="4" height="4" fill="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" />
+            <rect x="38" y="38" width="4" height="4" fill="@innerStroke" />
         </svg>
     </div>
 </div>
 
 <!-- Boss Health, Timer & Sentence cleanly positioned below the wireframe icon -->
-<div class="absolute left-1/2 -translate-x-1/2 w-full max-w-3xl px-4 flex flex-col items-center gap-4 pointer-events-none select-none z-20"
-     style="top: 38%;">
+<div class="absolute -translate-x-1/2 @(IsDoubleBoss ? "w-[44%] max-w-md" : "w-full max-w-3xl") px-4 flex flex-col items-center gap-3 pointer-events-none select-none z-20"
+     style="left: @(Boss.X)%; top: @(IsDoubleBoss ? "35%" : "38%");">
 
     <!-- Clean Minimal Boss Health & Word-Phase Indicator -->
-    <div class="flex flex-col items-center gap-2">
+    <div class="flex flex-col items-center gap-1.5">
         <!-- Segmented word-phase ticks -->
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1">
             @for (int i = 0; i < Boss.Words.Count; i++)
             {
                 bool done = i < Boss.CurrentWordIndex;
                 bool active = i == Boss.CurrentWordIndex;
-                <span class="h-[2px] w-4 transition-colors duration-150 @(done ? "bg-caret" : active ? "bg-main" : "bg-sub/25")"></span>
+                <span class="h-[2px] @(IsDoubleBoss ? "w-2.5" : "w-4") transition-colors duration-150 @(done ? "bg-caret" : active ? "bg-main" : "bg-sub/25")"></span>
             }
         </div>
 
         <!-- Thin 2px continuous health bar -->
-        <div class="w-48 h-[2px] bg-sub/20 overflow-hidden">
+        <div class="@(IsDoubleBoss ? "w-36" : "w-48") h-[2px] bg-sub/20 overflow-hidden">
             <div class="h-full bg-main transition-all duration-100"
                  style="width: @(Boss.HealthPercentage.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))%"></div>
         </div>
@@ -64,7 +72,7 @@
     </div>
 
     <!-- Sentence text block with typed/untyped coloring -->
-    <div class="font-mono text-2xl sm:text-[28px] font-medium tracking-wide leading-relaxed flex flex-wrap justify-center gap-x-3 gap-y-2">
+    <div class="font-mono @(IsDoubleBoss ? "text-lg sm:text-xl" : "text-2xl sm:text-[28px]") font-medium tracking-wide leading-relaxed flex flex-wrap justify-center gap-x-2.5 gap-y-1.5">
         @for (int w = 0; w < Boss.Words.Count; w++)
         {
             var word = Boss.Words[w];
@@ -93,6 +101,7 @@
     [Parameter, EditorRequired] public required BossEnemy Boss { get; set; }
     [Parameter] public bool HasKeyError { get; set; }
     [Parameter] public bool HasPenaltyFlash { get; set; }
+    [Parameter] public bool IsDoubleBoss { get; set; }
 
     private RenderFragment RenderCurrentWordProgress(string word) => builder =>
     {
@@ -115,14 +124,17 @@
 
         if (remainingPart.Length > 0)
         {
-            // Caret bar before next character
-            builder.OpenElement(3, "span");
-            builder.AddAttribute(4, "class", "caret inline-block w-[2px] h-[1.2em] bg-caret align-middle -mr-[1px]");
-            builder.CloseElement();
+            // Caret bar before next character (only show on targeted boss or single boss)
+            if (Boss.IsTargeted || !IsDoubleBoss)
+            {
+                builder.OpenElement(3, "span");
+                builder.AddAttribute(4, "class", "caret inline-block w-[2px] h-[1.2em] bg-caret align-middle -mr-[1px]");
+                builder.CloseElement();
+            }
 
-            // Next character (red if mistyped)
+            // Next character (red if mistyped when targeted)
             builder.OpenElement(5, "span");
-            builder.AddAttribute(6, "class", HasKeyError ? "text-error" : "text-sub");
+            builder.AddAttribute(6, "class", (HasKeyError && (Boss.IsTargeted || !IsDoubleBoss)) ? "text-error" : "text-sub");
             builder.AddContent(7, remainingPart[0]);
             builder.CloseElement();
 

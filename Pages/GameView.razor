@@ -35,7 +35,7 @@
             <ParticleCanvas Lasers="@Engine.Lasers"
                             Particles="@Engine.Particles"
                             Shockwaves="@Engine.Shockwaves"
-                            TargetEnemy="@(Engine.State == GameState.Playing ? Engine.TargetEnemy : null)" />
+                            TargetEnemy="@(Engine.State is GameState.Playing or GameState.BossFight ? Engine.TargetEnemy : null)" />
         }
 
         <!-- Geometric Wireframe Enemies -->
@@ -49,12 +49,18 @@
             }
         }
 
-        <!-- Boss Encounter -->
-        @if (Engine.State is GameState.BossFight or GameState.Paused && Engine.CurrentBoss != null)
+        <!-- Boss Encounter (Single or Double Boss) -->
+        @if (Engine.State is GameState.BossFight or GameState.Paused && Engine.Bosses.Count > 0)
         {
-            <BossView Boss="@Engine.CurrentBoss"
-                      HasKeyError="@Engine.LastKeyWasError"
-                      HasPenaltyFlash="@(Engine.BossPenaltyFlashTimer > 0)" />
+            bool isDouble = Engine.Bosses.Count > 1;
+            @foreach (var boss in Engine.Bosses)
+            {
+                <BossView @key="boss.Id"
+                          Boss="@boss"
+                          IsDoubleBoss="@isDouble"
+                          HasKeyError="@(Engine.LastKeyWasError && (boss.IsTargeted || !isDouble))"
+                          HasPenaltyFlash="@(Engine.BossPenaltyFlashTimer > 0 && (boss.IsTargeted || !isDouble))" />
+            }
         }
 
         <!-- Minimal Player Origin Wireframe Anchor at (50%, 92%) -->

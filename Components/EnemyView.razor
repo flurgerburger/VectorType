@@ -73,6 +73,15 @@
                     <rect x="6" y="6" width="20" height="20" fill="none" stroke="@strokeColor" stroke-width="1.5" />
                 </svg>
                 break;
+
+            case EnemyType.Healer:
+                <!-- Minimalist geometric cross/plus wireframe (subtle #38BDF8 / #4ADE80 accent) -->
+                string healStroke = Enemy.IsTargeted ? "#38BDF8" : "#4ADE80";
+                <svg viewBox="0 0 32 32" class="w-7 h-7">
+                    <polygon points="13,5 19,5 19,13 27,13 27,19 19,19 19,27 13,27 13,19 5,19 5,13 13,13"
+                             fill="none" stroke="@healStroke" stroke-width="1.5" stroke-linejoin="miter" />
+                </svg>
+                break;
         }
     </div>
 </div>
