@@ -49,12 +49,12 @@
             }
         }
 
-        <!-- Boss Encounter Centered Text -->
+        <!-- Boss Encounter -->
         @if (Engine.State is GameState.BossFight or GameState.Paused && Engine.CurrentBoss != null)
         {
-            <div class="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-20">
-                <BossView Boss="@Engine.CurrentBoss" HasKeyError="@Engine.LastKeyWasError" />
-            </div>
+            <BossView Boss="@Engine.CurrentBoss"
+                      HasKeyError="@Engine.LastKeyWasError"
+                      HasPenaltyFlash="@(Engine.BossPenaltyFlashTimer > 0)" />
         }
 
         <!-- Minimal Player Origin Wireframe Anchor at (50%, 92%) -->

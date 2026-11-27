@@ -3,6 +3,10 @@
 <svg class="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-hidden"
      viewBox="0 0 100 100" preserveAspectRatio="none">
 
+    <!-- Subtle horizontal danger line at Y = 88% -->
+    <line x1="0" y1="88" x2="100" y2="88"
+          stroke="#EF4444" stroke-width="0.14" stroke-dasharray="1.5,1.5" opacity="0.32" />
+
     <!-- Faint hairline target-lock tether from player origin (50, 92) to locked enemy -->
     @if (TargetEnemy != null)
     {

@@ -1,14 +1,14 @@
 @using VectorType.Models
 
-<div class="w-full max-w-3xl mx-auto flex flex-col items-center gap-5">
-
-    <!-- Dedicated Minimalist Boss Geometric Wireframe Icon -->
+<!-- Boss Wireframe Icon pinned directly at (Boss.X%, Boss.Y%) so laser/shatter impacts align dead-center -->
+<div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none select-none z-20"
+     style="left: @(Boss.X)%; top: @(Boss.Y)%;">
     <div class="relative w-20 h-20 flex items-center justify-center">
         <!-- Subtle corner lock brackets -->
-        <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-caret/70"></span>
-        <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-caret/70"></span>
-        <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-caret/70"></span>
-        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-caret/70"></span>
+        <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+        <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+        <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
+        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r @(HasPenaltyFlash ? "border-error" : "border-caret/70")"></span>
 
         <svg viewBox="0 0 80 80" class="w-16 h-16">
             <!-- Outer sharp octagon (2px stroke in #F4F4F5) -->
@@ -17,18 +17,23 @@
 
             <!-- Inner diamond core (1.5px stroke in #38BDF8) -->
             <polygon points="40,16 64,40 40,64 16,40"
-                     fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linejoin="miter" />
+                     fill="none" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" stroke-linejoin="miter" />
 
             <!-- Crown & crosshair ticks -->
-            <line x1="40" y1="2" x2="40" y2="12" stroke="#38BDF8" stroke-width="1.5" />
-            <line x1="40" y1="68" x2="40" y2="78" stroke="#38BDF8" stroke-width="1.5" />
-            <line x1="2" y1="40" x2="12" y2="40" stroke="#38BDF8" stroke-width="1.5" />
-            <line x1="68" y1="40" x2="78" y2="40" stroke="#38BDF8" stroke-width="1.5" />
+            <line x1="40" y1="2" x2="40" y2="12" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
+            <line x1="40" y1="68" x2="40" y2="78" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
+            <line x1="2" y1="40" x2="12" y2="40" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
+            <line x1="68" y1="40" x2="78" y2="40" stroke="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" stroke-width="1.5" />
 
             <!-- Inner reticle dot -->
-            <rect x="38" y="38" width="4" height="4" fill="#38BDF8" />
+            <rect x="38" y="38" width="4" height="4" fill="@(HasPenaltyFlash ? "#EF4444" : "#38BDF8")" />
         </svg>
     </div>
+</div>
+
+<!-- Boss Health, Timer & Sentence cleanly positioned below the wireframe icon -->
+<div class="absolute left-1/2 -translate-x-1/2 w-full max-w-3xl px-4 flex flex-col items-center gap-4 pointer-events-none select-none z-20"
+     style="top: 38%;">
 
     <!-- Clean Minimal Boss Health & Word-Phase Indicator -->
     <div class="flex flex-col items-center gap-2">
@@ -49,10 +54,14 @@
         </div>
     </div>
 
-    <!-- Timer (muted, small) -->
-    <span class="text-sm text-sub font-mono @(Boss.TimeRemainingSeconds <= 10 ? "text-error" : "")">
-        @Boss.TimeRemainingSeconds.ToString("F1")s
-    </span>
+    <!-- Timer (flashes #EF4444 on mistype penalty or <= 10s) -->
+    <div class="flex items-center gap-2 text-sm font-mono @(HasPenaltyFlash || Boss.TimeRemainingSeconds <= 10 ? "text-error" : "text-sub")">
+        <span>@Boss.TimeRemainingSeconds.ToString("F1")s</span>
+        @if (HasPenaltyFlash)
+        {
+            <span class="text-xs text-error">-1.0s</span>
+        }
+    </div>
 
     <!-- Sentence text block with typed/untyped coloring -->
     <div class="font-mono text-2xl sm:text-[28px] font-medium tracking-wide leading-relaxed flex flex-wrap justify-center gap-x-3 gap-y-2">
@@ -83,6 +92,7 @@
 @code {
     [Parameter, EditorRequired] public required BossEnemy Boss { get; set; }
     [Parameter] public bool HasKeyError { get; set; }
+    [Parameter] public bool HasPenaltyFlash { get; set; }
 
     private RenderFragment RenderCurrentWordProgress(string word) => builder =>
     {

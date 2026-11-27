@@ -28,13 +28,16 @@ public class GameEngine : IAsyncDisposable
     public Difficulty Difficulty { get; private set; } = Difficulty.Medium;
     public DifficultyConfig Config { get; private set; } = DifficultyConfig.GetConfig(Difficulty.Medium);
 
-    // Player Stats & Health Pools
+    // Player Stats & 5-Heart Fractional Health
+    public double MaxHearts { get; } = 5.0;
+    public double CurrentHearts { get; private set; } = 5.0;
     public int PlayerHealth { get; private set; } = 100;
     public int PlayerMaxHealth { get; private set; } = 100;
     public int PlayerShield { get; private set; } = 50;
     public int PlayerMaxShield { get; private set; } = 50;
     public double ShieldRegenTimer { get; private set; } = 0.0;
     private const double ShieldRegenDelay = 4.0; // Seconds without damage before regen
+    public double BossPenaltyFlashTimer { get; private set; } = 0.0;
 
     public GameStats Stats { get; } = new();
 
@@ -85,11 +88,13 @@ public class GameEngine : IAsyncDisposable
         Difficulty = difficulty;
         Config = DifficultyConfig.GetConfig(difficulty);
 
+        CurrentHearts = MaxHearts;
         PlayerMaxHealth = Config.PlayerBaseHealth;
         PlayerHealth = PlayerMaxHealth;
         PlayerMaxShield = Config.PlayerBaseShield;
         PlayerShield = PlayerMaxShield;
         ShieldRegenTimer = 0;
+        BossPenaltyFlashTimer = 0;
 
         CurrentWave = 1;
         EnemiesSpawnedInWave = 0;
@@ -224,6 +229,12 @@ public class GameEngine : IAsyncDisposable
             ScreenShakeTimer = Math.Max(0, ScreenShakeTimer - dt);
         }
 
+        // Boss penalty flash decay
+        if (BossPenaltyFlashTimer > 0)
+        {
+            BossPenaltyFlashTimer = Math.Max(0, BossPenaltyFlashTimer - dt);
+        }
+
         // Shield regeneration logic
         ShieldRegenTimer += dt;
         if (ShieldRegenTimer >= ShieldRegenDelay && PlayerShield < PlayerMaxShield)
@@ -336,16 +347,16 @@ public class GameEngine : IAsyncDisposable
         // Check if boss time expired
         if (CurrentBoss.IsTimeExpired)
         {
-            // Boss unleashes core blast!
-            await TriggerBaseDamageAsync(35);
-            if (PlayerHealth <= 0)
+            // Boss unleashes core blast (-0.5 heart)
+            await TriggerHeartDamageAsync(0.5);
+            if (CurrentHearts <= 0)
             {
                 await TriggerGameOverAsync();
                 return;
             }
             // Reset boss timer with penalty
             CurrentBoss.TimeRemainingSeconds = Config.BossTimeLimitSeconds * 0.5;
-            TriggerScreenShake(0.6);
+            TriggerScreenShake(0.05);
             await _sound.PlayBossAlarmAsync();
         }
     }
@@ -519,6 +530,8 @@ public class GameEngine : IAsyncDisposable
             }
             else
             {
+                // Mistype penalty: nudge targeted enemy closer to the danger line
+                TargetEnemy.Y = Math.Min(87.5, TargetEnemy.Y + 2.0);
                 await RegisterFailedKeystrokeAsync();
             }
             return;
@@ -590,6 +603,9 @@ public class GameEngine : IAsyncDisposable
         }
         else
         {
+            // Boss mistype penalty: deduct 1.0s from boss timer and flash subtle feedback
+            CurrentBoss.TimeRemainingSeconds = Math.Max(0.0, CurrentBoss.TimeRemainingSeconds - 1.0);
+            BossPenaltyFlashTimer = 0.25;
             await RegisterFailedKeystrokeAsync();
         }
     }
@@ -677,24 +693,29 @@ public class GameEngine : IAsyncDisposable
         Stats.EnemiesBreached++;
         Stats.BreakCombo();
 
-        int damage = enemy.Type switch
+        double heartDamage = enemy.Type switch
         {
-            EnemyType.Cruiser => 25,
-            EnemyType.Drone => 15,
-            EnemyType.Scout => 10,
-            EnemyType.Glitch => 15,
-            _ => 15
+            EnemyType.Cruiser => 0.5,
+            _ => 0.25
         };
 
         TriggerScreenShake(0.05);
-        SpawnShatter(enemy.X, 90.0, 10);
-        SpawnShockwave(enemy.X, 90.0, "#EF4444", 6.0);
-        await TriggerBaseDamageAsync(damage);
+        SpawnShatter(enemy.X, 88.0, 10);
+        SpawnShockwave(enemy.X, 88.0, "#EF4444", 6.0);
+        await TriggerHeartDamageAsync(heartDamage);
 
-        if (PlayerHealth <= 0)
+        if (CurrentHearts <= 0)
         {
             await TriggerGameOverAsync();
         }
+    }
+
+    private async Task TriggerHeartDamageAsync(double heartDamage)
+    {
+        CurrentHearts = Math.Max(0.0, Math.Round((CurrentHearts - heartDamage) * 4.0) / 4.0);
+        PlayerHealth = (int)Math.Ceiling((CurrentHearts / MaxHearts) * PlayerMaxHealth);
+        Stats.DamageTaken += (int)(heartDamage * 20);
+        await _sound.PlayBaseDamageAsync();
     }
 
     private async Task TriggerBaseDamageAsync(int damage)

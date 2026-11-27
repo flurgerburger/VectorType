@@ -1,12 +1,41 @@
 @using VectorType.Models
 @using VectorType.Services
+@using System.Globalization
 
 <div class="w-full px-6 pt-5 flex items-start justify-between z-30 pointer-events-auto">
 
-    <!-- Top-Left: Quiet 14px muted monospace stats (wave, wpm, accuracy, time) -->
+    <!-- Top-Left: Quiet 14px muted monospace stats + 5-heart fractional health -->
     <div class="flex items-center gap-6 text-[14px] text-sub font-mono">
         @if (Engine.State is GameState.Playing or GameState.BossFight or GameState.Paused)
         {
+            <!-- 5 Fractional Hearts -->
+            <div class="flex items-center gap-1" title="@($"{Engine.CurrentHearts:0.##} / {Engine.MaxHearts:0} hearts")">
+                @for (int i = 0; i < 5; i++)
+                {
+                    double fill = Math.Clamp(Engine.CurrentHearts - i, 0.0, 1.0);
+                    string fillWidth = (24.0 * fill).ToString("F2", CultureInfo.InvariantCulture);
+                    string fillColor = Engine.CurrentHearts <= 1.5 ? "#EF4444" : "#E4E4E7";
+                    string clipId = $"heart-clip-{i}";
+
+                    <svg viewBox="0 0 24 24" class="w-3.5 h-3.5">
+                        <defs>
+                            <clipPath id="@clipId">
+                                <rect x="0" y="0" width="@fillWidth" height="24" />
+                            </clipPath>
+                        </defs>
+                        <!-- Empty outline -->
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+                              fill="none" stroke="#71717A" stroke-width="1.8" />
+                        <!-- Fractional fill -->
+                        @if (fill > 0)
+                        {
+                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+                                  fill="@fillColor" clip-path="url(#@clipId)" />
+                        }
+                    </svg>
+                }
+            </div>
+
             <div class="flex items-baseline gap-1.5">
                 <span class="text-sub/70">wave</span>
                 <span class="text-main font-medium">
