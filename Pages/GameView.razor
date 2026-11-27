@@ -8,7 +8,7 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="relative w-screen h-screen overflow-hidden bg-bg font-mono select-none flex flex-col"
+<div class="relative w-screen h-screen overflow-hidden bg-bg font-mono select-none flex flex-col @(Engine.IsScreenShaking ? "animate-micro-shake" : "")"
      tabindex="0"
      @ref="_gameContainer"
      @onkeydown="HandleKeyDown"
@@ -23,57 +23,58 @@
            autocapitalize="off"
            spellcheck="false" />
 
-    <!-- HUD (fades out while typing) -->
+    <!-- Minimal HUD pinned quietly to top corners -->
     <Hud Engine="@Engine" Sound="@Sound" OnReturnToMenu="@HandleReturnToMenu" IsTyping="@_isTyping" />
 
-    <!-- Main Typing Area -->
-    <div class="flex-1 flex items-center justify-center px-4">
+    <!-- Open Gameplay Arena -->
+    <div class="relative flex-1 w-full overflow-hidden">
 
+        <!-- Vector Tracers, Target-Lock Tether, Geometric Shards & Shockwave Rings -->
+        @if (Engine.State is GameState.Playing or GameState.BossFight or GameState.Paused)
+        {
+            <ParticleCanvas Lasers="@Engine.Lasers"
+                            Particles="@Engine.Particles"
+                            Shockwaves="@Engine.Shockwaves"
+                            TargetEnemy="@(Engine.State == GameState.Playing ? Engine.TargetEnemy : null)" />
+        }
+
+        <!-- Geometric Wireframe Enemies -->
         @if (Engine.State is GameState.Playing or GameState.Paused)
         {
-            <!-- Centered word display block -->
-            <div class="w-full max-w-3xl">
-                <div class="font-mono text-2xl sm:text-[28px] font-medium leading-[1.6] tracking-wide flex flex-wrap gap-x-4 gap-y-2 justify-center">
-                    @foreach (var enemy in Engine.Enemies)
-                    {
-                        <span @key="enemy.Id" class="inline-block whitespace-nowrap">
-                            @if (enemy.TypedProgress > 0)
-                            {
-                                <span class="text-main">@enemy.TypedSubstring</span>
-                            }
+            @foreach (var enemy in Engine.Enemies)
+            {
+                <EnemyView @key="enemy.Id"
+                           Enemy="@enemy"
+                           HasKeyError="@(enemy.IsTargeted && Engine.LastKeyWasError)" />
+            }
+        }
 
-                            @if (enemy.IsTargeted && enemy.NextChar != null)
-                            {
-                                <span class="caret inline-block w-[2px] h-[1.2em] bg-caret align-middle -mr-[1px]"></span>
-                                <span class="@(Engine.LastKeyWasError ? "text-error" : "text-sub")">@enemy.NextChar</span>
-                                @if (enemy.RemainingSubstring.Length > 1)
-                                {
-                                    <span class="text-sub">@enemy.RemainingSubstring[1..]</span>
-                                }
-                            }
-                            else if (enemy.RemainingSubstring.Length > 0)
-                            {
-                                <span class="text-sub">@enemy.RemainingSubstring</span>
-                            }
-                        </span>
-                    }
-
-                    @if (Engine.Enemies.Count == 0 && Engine.State == GameState.Playing)
-                    {
-                        <span class="text-sub/40 text-lg">waiting for next wave...</span>
-                    }
-                </div>
+        <!-- Boss Encounter Centered Text -->
+        @if (Engine.State is GameState.BossFight or GameState.Paused && Engine.CurrentBoss != null)
+        {
+            <div class="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-20">
+                <BossView Boss="@Engine.CurrentBoss" HasKeyError="@Engine.LastKeyWasError" />
             </div>
         }
 
-        @if (Engine.State is GameState.BossFight or GameState.Paused && Engine.CurrentBoss != null)
+        <!-- Minimal Player Origin Wireframe Anchor at (50%, 92%) -->
+        @if (Engine.State is GameState.Playing or GameState.BossFight)
         {
-            <BossView Boss="@Engine.CurrentBoss" HasKeyError="@Engine.LastKeyWasError" />
+            <div class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20"
+                 style="top: 92%;">
+                <svg viewBox="0 0 24 24" class="w-5 h-5">
+                    <polygon points="12,3 21,20 12,16 3,20"
+                             fill="none"
+                             stroke="@(Engine.TargetEnemy != null ? "#38BDF8" : "#71717A")"
+                             stroke-width="1.5"
+                             stroke-linejoin="miter" />
+                </svg>
+            </div>
         }
 
     </div>
 
-    <!-- Modals & Overlays -->
+    <!-- Modals & Overlays (Start Screen, Pause, Game Over, Victory untouched) -->
 
     @if (Engine.State == GameState.Ready)
     {

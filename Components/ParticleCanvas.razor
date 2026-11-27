@@ -1,6 +1,52 @@
-@* Particle effects removed for minimal UI *@
+@using VectorType.Models
+
+<svg class="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-hidden"
+     viewBox="0 0 100 100" preserveAspectRatio="none">
+
+    <!-- Faint hairline target-lock tether from player origin (50, 92) to locked enemy -->
+    @if (TargetEnemy != null)
+    {
+        <line x1="50" y1="92" x2="@TargetEnemy.X" y2="@TargetEnemy.Y"
+              stroke="#38BDF8" stroke-width="0.16" stroke-dasharray="1.2,1.2" opacity="0.4" />
+    }
+
+    <!-- Fast thin vector tracer projectiles -->
+    @foreach (var laser in Lasers)
+    {
+        <line x1="@laser.StartX" y1="@laser.StartY" x2="@laser.TargetX" y2="@laser.TargetY"
+              stroke="@laser.Color" stroke-width="0.28" opacity="@laser.Opacity" />
+    }
+
+    <!-- Expanding 1px shockwave rings -->
+    @foreach (var ring in Shockwaves)
+    {
+        <circle cx="@ring.X" cy="@ring.Y" r="@ring.Radius"
+                fill="none" stroke="@ring.Color" stroke-width="0.2" opacity="@ring.Opacity" />
+    }
+
+    <!-- Strictly geometric particles (tiny squares & 1px vector shards) -->
+    @foreach (var p in Particles)
+    {
+        @if (p.Shape == ParticleShape.Square)
+        {
+            <rect x="@(p.X - p.Size * 0.5)" y="@(p.Y - p.Size * 0.5)"
+                  width="@p.Size" height="@p.Size"
+                  fill="@p.Color" opacity="@p.Opacity" />
+        }
+        else
+        {
+            var dx = Math.Cos(p.AngleRad) * p.Size * 1.6;
+            var dy = Math.Sin(p.AngleRad) * p.Size * 1.6;
+            <line x1="@(p.X - dx)" y1="@(p.Y - dy)"
+                  x2="@(p.X + dx)" y2="@(p.Y + dy)"
+                  stroke="@p.Color" stroke-width="0.22" opacity="@p.Opacity" />
+        }
+    }
+</svg>
 
 @code {
-    [Parameter, EditorRequired] public required IReadOnlyList<VectorType.Models.LaserBeam> Lasers { get; set; }
-    [Parameter, EditorRequired] public required IReadOnlyList<VectorType.Models.Particle> Particles { get; set; }
+    [Parameter, EditorRequired] public required IReadOnlyList<LaserBeam> Lasers { get; set; }
+    [Parameter, EditorRequired] public required IReadOnlyList<Particle> Particles { get; set; }
+    [Parameter, EditorRequired] public required IReadOnlyList<ShockwaveRing> Shockwaves { get; set; }
+    [Parameter] public Enemy? TargetEnemy { get; set; }
 }

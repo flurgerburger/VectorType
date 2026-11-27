@@ -1,22 +1,10 @@
 @using VectorType.Models
 @using VectorType.Services
 
-<div class="w-full max-w-3xl mx-auto px-4 pt-6 flex items-center justify-between">
+<div class="w-full px-6 pt-5 flex items-start justify-between z-30 pointer-events-auto">
 
-    <!-- Left: Tiny muted live stats (14px, #71717A) tucked above top-left of text block -->
+    <!-- Top-Left: Quiet 14px muted monospace stats (wave, wpm, accuracy, time) -->
     <div class="flex items-center gap-6 text-[14px] text-sub font-mono">
-        <div class="flex items-baseline gap-1.5">
-            <span class="text-sub/70">wpm</span>
-            <span class="text-main font-medium">@Engine.Stats.CurrentWpm</span>
-        </div>
-        <div class="flex items-baseline gap-1.5">
-            <span class="text-sub/70">acc</span>
-            <span class="text-main font-medium">@Engine.Stats.Accuracy.ToString("F0")%</span>
-        </div>
-        <div class="flex items-baseline gap-1.5">
-            <span class="text-sub/70">time</span>
-            <span class="text-main font-medium">@((int)Engine.Stats.ElapsedSeconds)s</span>
-        </div>
         @if (Engine.State is GameState.Playing or GameState.BossFight or GameState.Paused)
         {
             <div class="flex items-baseline gap-1.5">
@@ -37,21 +25,33 @@
                 </span>
             </div>
         }
+        <div class="flex items-baseline gap-1.5">
+            <span class="text-sub/70">wpm</span>
+            <span class="text-main font-medium">@Engine.Stats.CurrentWpm</span>
+        </div>
+        <div class="flex items-baseline gap-1.5">
+            <span class="text-sub/70">acc</span>
+            <span class="text-main font-medium">@Engine.Stats.Accuracy.ToString("F0")%</span>
+        </div>
+        <div class="flex items-baseline gap-1.5">
+            <span class="text-sub/70">time</span>
+            <span class="text-main font-medium">@((int)Engine.Stats.ElapsedSeconds)s</span>
+        </div>
     </div>
 
-    <!-- Right: Secondary controls (fade out while typing, fade back on mouse move or test end) -->
+    <!-- Top-Right: Secondary controls (fade out while typing, fade back on mouse move or test end) -->
     <div class="flex items-center gap-4 hud-fade @(IsTyping ? "opacity-0 pointer-events-none" : "opacity-100")">
         <button @onclick="ToggleAudio"
                 title="@(Sound.IsMuted ? "Unmute" : "Mute")"
                 class="text-sub hover:text-main transition-colors text-sm">
-            @(Sound.IsMuted ? "🔇" : "🔊")
+            @(Sound.IsMuted ? "muted" : "sound")
         </button>
 
         @if (Engine.State is GameState.Playing or GameState.BossFight or GameState.Paused)
         {
             <button @onclick="() => OnReturnToMenu.InvokeAsync()"
                     title="Main Menu"
-                    class="text-sub hover:text-main transition-colors text-xs tracking-wider">
+                    class="text-sub hover:text-main transition-colors text-sm tracking-wider">
                 menu
             </button>
         }

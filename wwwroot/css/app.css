@@ -9,6 +9,18 @@
     animation: blink 1s step-end infinite;
 }
 
+@keyframes micro-shake {
+    0% { transform: translate(0px, 0px); }
+    25% { transform: translate(-2px, 1px); }
+    50% { transform: translate(2px, -1px); }
+    75% { transform: translate(-1px, -2px); }
+    100% { transform: translate(0px, 0px); }
+}
+
+.animate-micro-shake {
+    animation: micro-shake 0.05s linear;
+}
+
 /* Smooth fade transition for HUD */
 .hud-fade {
     transition: opacity 0.3s ease;

@@ -1,5 +1,83 @@
-@* Individual floating enemy view removed — words are rendered inline in GameView *@
+@using VectorType.Models
+
+<div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none select-none z-20"
+     style="left: @(Enemy.X)%; top: @(Enemy.Y)%;">
+
+    <!-- Target Word floating cleanly above the geometric wireframe -->
+    <div class="mb-2 font-mono text-base sm:text-lg font-medium tracking-wide whitespace-nowrap">
+        @if (Enemy.TypedProgress > 0)
+        {
+            <span class="text-main">@Enemy.TypedSubstring</span>
+        }
+
+        @if (Enemy.IsTargeted && Enemy.NextChar != null)
+        {
+            <span class="caret inline-block w-[2px] h-[1.1em] bg-caret align-middle -mr-[1px]"></span>
+            <span class="@(HasKeyError ? "text-error" : "text-sub")">@Enemy.NextChar</span>
+            @if (Enemy.RemainingSubstring.Length > 1)
+            {
+                <span class="text-sub">@Enemy.RemainingSubstring[1..]</span>
+            }
+        }
+        else if (Enemy.RemainingSubstring.Length > 0)
+        {
+            <span class="text-sub">@Enemy.RemainingSubstring</span>
+        }
+    </div>
+
+    <!-- Minimalist Geometric Vector Wireframe (1.5px stroke) -->
+    <div class="relative w-9 h-9 flex items-center justify-center">
+
+        <!-- Auto-Lock Bounding Brackets in #38BDF8 -->
+        @if (Enemy.IsTargeted)
+        {
+            <div class="absolute -inset-1.5 pointer-events-none">
+                <span class="absolute top-0 left-0 w-2 h-2 border-t border-l border-caret"></span>
+                <span class="absolute top-0 right-0 w-2 h-2 border-t border-r border-caret"></span>
+                <span class="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-caret"></span>
+                <span class="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-caret"></span>
+            </div>
+        }
+
+        @{
+            string strokeColor = Enemy.IsTargeted ? "#38BDF8" : (Enemy.Y > 72.0 ? "#E4E4E7" : "#71717A");
+        }
+
+        @switch (Enemy.Type)
+        {
+            case EnemyType.Scout:
+                <!-- Minimalist triangle wireframe -->
+                <svg viewBox="0 0 32 32" class="w-7 h-7">
+                    <polygon points="16,27 27,7 5,7" fill="none" stroke="@strokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+                </svg>
+                break;
+
+            case EnemyType.Drone:
+                <!-- Minimalist diamond wireframe -->
+                <svg viewBox="0 0 32 32" class="w-7 h-7">
+                    <polygon points="16,4 28,16 16,28 4,16" fill="none" stroke="@strokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+                </svg>
+                break;
+
+            case EnemyType.Cruiser:
+                <!-- Minimalist hexagon wireframe -->
+                <svg viewBox="0 0 32 32" class="w-8 h-8">
+                    <polygon points="16,3 27,9 27,23 16,29 5,23 5,9" fill="none" stroke="@strokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+                    <polygon points="16,10 21,16 16,22 11,16" fill="none" stroke="@strokeColor" stroke-width="1" />
+                </svg>
+                break;
+
+            case EnemyType.Glitch:
+                <!-- Minimalist square wireframe -->
+                <svg viewBox="0 0 32 32" class="w-7 h-7">
+                    <rect x="6" y="6" width="20" height="20" fill="none" stroke="@strokeColor" stroke-width="1.5" />
+                </svg>
+                break;
+        }
+    </div>
+</div>
 
 @code {
-    [Parameter, EditorRequired] public required VectorType.Models.Enemy Enemy { get; set; }
+    [Parameter, EditorRequired] public required Enemy Enemy { get; set; }
+    [Parameter] public bool HasKeyError { get; set; }
 }

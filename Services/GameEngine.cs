@@ -60,6 +60,9 @@ public class GameEngine : IAsyncDisposable
     private readonly List<LaserBeam> _lasers = [];
     public IReadOnlyList<LaserBeam> Lasers => _lasers;
 
+    private readonly List<ShockwaveRing> _shockwaves = [];
+    public IReadOnlyList<ShockwaveRing> Shockwaves => _shockwaves;
+
     public bool IsScreenShaking => ScreenShakeTimer > 0;
     public double ScreenShakeTimer { get; private set; } = 0.0;
     public double DangerWarningIntensity { get; private set; } = 0.0; // 0 to 1
@@ -97,6 +100,7 @@ public class GameEngine : IAsyncDisposable
         _enemies.Clear();
         _particles.Clear();
         _lasers.Clear();
+        _shockwaves.Clear();
         TargetEnemy = null;
         CurrentBoss = null;
         LastKeyWasError = false;
@@ -137,6 +141,7 @@ public class GameEngine : IAsyncDisposable
         _enemies.Clear();
         _particles.Clear();
         _lasers.Clear();
+        _shockwaves.Clear();
         TargetEnemy = null;
         CurrentBoss = null;
         LastKeyWasError = false;
@@ -391,6 +396,20 @@ public class GameEngine : IAsyncDisposable
                 _particles.RemoveAt(i);
             }
         }
+
+        // Shockwave rings
+        for (int i = _shockwaves.Count - 1; i >= 0; i--)
+        {
+            var ring = _shockwaves[i];
+            ring.Life -= dt;
+            double progress = 1.0 - ring.Opacity;
+            ring.Radius = 0.8 + ((ring.MaxRadius - 0.8) * progress);
+
+            if (ring.Life <= 0)
+            {
+                _shockwaves.RemoveAt(i);
+            }
+        }
     }
 
     private void SpawnEnemy()
@@ -547,14 +566,22 @@ public class GameEngine : IAsyncDisposable
     {
         if (CurrentBoss == null) return;
 
+        int prevWordIndex = CurrentBoss.CurrentWordIndex;
         bool matched = CurrentBoss.RegisterKeystroke(inputChar);
         if (matched)
         {
             LastKeyWasError = false;
             Stats.RegisterKeypress(correct: true);
-            SpawnLaserBeam(CurrentBoss.X, CurrentBoss.Y, "#bd00ff");
-            SpawnWordParticles(CurrentBoss.X, CurrentBoss.Y, inputChar.ToString(), "#bd00ff", 3);
+            SpawnLaserBeam(CurrentBoss.X, CurrentBoss.Y, "#38BDF8");
+            SpawnImpactSparks(CurrentBoss.X, CurrentBoss.Y, 3);
             await _sound.PlayKeystrokeAsync();
+
+            if (CurrentBoss.CurrentWordIndex > prevWordIndex || CurrentBoss.IsDestroyed)
+            {
+                SpawnShatter(CurrentBoss.X, CurrentBoss.Y, 14);
+                SpawnShockwave(CurrentBoss.X, CurrentBoss.Y, "#38BDF8", 9.0);
+                TriggerScreenShake(0.05);
+            }
 
             if (CurrentBoss.IsDestroyed)
             {
@@ -575,18 +602,11 @@ public class GameEngine : IAsyncDisposable
         LastKeyWasError = false;
         Stats.RegisterKeypress(correct: true);
 
-        // Fire laser beam from turret (50, 92) to enemy (X, Y)
-        string laserColor = enemy.Type switch
-        {
-            EnemyType.Scout => "#00f0ff",
-            EnemyType.Drone => "#ffb703",
-            EnemyType.Cruiser => "#ff007f",
-            EnemyType.Glitch => "#00ff66",
-            _ => "#00f0ff"
-        };
+        // Micro-knockback (2px-4px equivalent)
+        enemy.Y = Math.Max(4.0, enemy.Y - 0.5);
 
-        SpawnLaserBeam(enemy.X, enemy.Y, laserColor);
-        SpawnWordParticles(enemy.X, enemy.Y, inputChar.ToString(), laserColor, 3);
+        SpawnLaserBeam(enemy.X, enemy.Y, "#38BDF8");
+        SpawnImpactSparks(enemy.X, enemy.Y, 3);
         await _sound.PlayKeystrokeAsync();
 
         if (enemy.IsFullyTyped)
@@ -613,17 +633,8 @@ public class GameEngine : IAsyncDisposable
 
         Stats.RegisterWordDefeated(enemy.PointsValue);
 
-        // Burst explosion particles
-        string color = enemy.Type switch
-        {
-            EnemyType.Scout => "#00f0ff",
-            EnemyType.Drone => "#ffb703",
-            EnemyType.Cruiser => "#ff007f",
-            EnemyType.Glitch => "#00ff66",
-            _ => "#00f0ff"
-        };
-
-        SpawnExplosion(enemy.X, enemy.Y, color, 18);
+        SpawnShatter(enemy.X, enemy.Y, 12);
+        SpawnShockwave(enemy.X, enemy.Y, "#38BDF8", 7.5);
         await _sound.PlayEnemyDestroyedAsync(enemy.Type);
 
         if (Stats.Combo >= 5 && Stats.Combo % 5 == 0)
@@ -638,8 +649,9 @@ public class GameEngine : IAsyncDisposable
 
         Stats.BossesDefeated++;
         Stats.RegisterWordDefeated(CurrentBoss.PointsValue);
-        TriggerScreenShake(1.0);
-        SpawnExplosion(CurrentBoss.X, CurrentBoss.Y, "#bd00ff", 40);
+        TriggerScreenShake(0.05);
+        SpawnShatter(CurrentBoss.X, CurrentBoss.Y, 15);
+        SpawnShockwave(CurrentBoss.X, CurrentBoss.Y, "#38BDF8", 12.0);
         await _sound.PlayBossDefeatedAsync();
 
         if (Mode == GameMode.Normal)
@@ -674,8 +686,9 @@ public class GameEngine : IAsyncDisposable
             _ => 15
         };
 
-        TriggerScreenShake(0.5);
-        SpawnExplosion(enemy.X, 90.0, "#ff0055", 15);
+        TriggerScreenShake(0.05);
+        SpawnShatter(enemy.X, 90.0, 10);
+        SpawnShockwave(enemy.X, 90.0, "#EF4444", 6.0);
         await TriggerBaseDamageAsync(damage);
 
         if (PlayerHealth <= 0)
@@ -738,45 +751,64 @@ public class GameEngine : IAsyncDisposable
         });
     }
 
-    private void SpawnWordParticles(double x, double y, string text, string color, int count)
+    private void SpawnImpactSparks(double x, double y, int count)
     {
+        string[] palette = ["#F4F4F5", "#38BDF8", "#71717A"];
         for (int i = 0; i < count; i++)
         {
             double angle = _rnd.NextDouble() * Math.PI * 2;
-            double speed = 8.0 + (_rnd.NextDouble() * 14.0);
+            double speed = 10.0 + (_rnd.NextDouble() * 14.0);
             _particles.Add(new Particle
             {
                 X = x,
                 Y = y,
                 Vx = Math.Cos(angle) * speed,
                 Vy = Math.Sin(angle) * speed,
-                Color = color,
-                Life = 0.45,
-                MaxLife = 0.45,
-                Size = 3.0,
-                TextChar = text
+                Color = palette[_rnd.Next(palette.Length)],
+                Life = 0.18,
+                MaxLife = 0.18,
+                Size = 0.35 + (_rnd.NextDouble() * 0.2),
+                Shape = i % 2 == 0 ? ParticleShape.Square : ParticleShape.Shard,
+                AngleRad = angle
             });
         }
     }
 
-    private void SpawnExplosion(double x, double y, string color, int count)
+    private void SpawnShatter(double x, double y, int count)
     {
+        string[] palette = ["#F4F4F5", "#71717A", "#38BDF8"];
         for (int i = 0; i < count; i++)
         {
             double angle = _rnd.NextDouble() * Math.PI * 2;
-            double speed = 12.0 + (_rnd.NextDouble() * 26.0);
+            double speed = 16.0 + (_rnd.NextDouble() * 24.0);
             _particles.Add(new Particle
             {
                 X = x,
                 Y = y,
                 Vx = Math.Cos(angle) * speed,
                 Vy = Math.Sin(angle) * speed,
-                Color = color,
-                Life = 0.6 + (_rnd.NextDouble() * 0.4),
-                MaxLife = 1.0,
-                Size = 2.0 + (_rnd.NextDouble() * 4.0)
+                Color = palette[_rnd.Next(palette.Length)],
+                Life = 0.32 + (_rnd.NextDouble() * 0.18),
+                MaxLife = 0.50,
+                Size = 0.4 + (_rnd.NextDouble() * 0.35),
+                Shape = i % 3 == 0 ? ParticleShape.Square : ParticleShape.Shard,
+                AngleRad = angle
             });
         }
+    }
+
+    private void SpawnShockwave(double x, double y, string color, double maxRadius)
+    {
+        _shockwaves.Add(new ShockwaveRing
+        {
+            X = x,
+            Y = y,
+            Radius = 0.8,
+            MaxRadius = maxRadius,
+            Color = color,
+            Life = 0.28,
+            MaxLife = 0.28
+        });
     }
 
     public void UntargetCurrentEnemy()
