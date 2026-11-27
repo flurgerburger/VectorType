@@ -1,6 +1,53 @@
 @using VectorType.Models
 
-<div class="w-full max-w-3xl mx-auto flex flex-col items-center gap-4">
+<div class="w-full max-w-3xl mx-auto flex flex-col items-center gap-5">
+
+    <!-- Dedicated Minimalist Boss Geometric Wireframe Icon -->
+    <div class="relative w-20 h-20 flex items-center justify-center">
+        <!-- Subtle corner lock brackets -->
+        <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t border-l border-caret/70"></span>
+        <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t border-r border-caret/70"></span>
+        <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b border-l border-caret/70"></span>
+        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b border-r border-caret/70"></span>
+
+        <svg viewBox="0 0 80 80" class="w-16 h-16">
+            <!-- Outer sharp octagon (2px stroke in #F4F4F5) -->
+            <polygon points="26,6 54,6 74,26 74,54 54,74 26,74 6,54 6,26"
+                     fill="none" stroke="#F4F4F5" stroke-width="2" stroke-linejoin="miter" />
+
+            <!-- Inner diamond core (1.5px stroke in #38BDF8) -->
+            <polygon points="40,16 64,40 40,64 16,40"
+                     fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linejoin="miter" />
+
+            <!-- Crown & crosshair ticks -->
+            <line x1="40" y1="2" x2="40" y2="12" stroke="#38BDF8" stroke-width="1.5" />
+            <line x1="40" y1="68" x2="40" y2="78" stroke="#38BDF8" stroke-width="1.5" />
+            <line x1="2" y1="40" x2="12" y2="40" stroke="#38BDF8" stroke-width="1.5" />
+            <line x1="68" y1="40" x2="78" y2="40" stroke="#38BDF8" stroke-width="1.5" />
+
+            <!-- Inner reticle dot -->
+            <rect x="38" y="38" width="4" height="4" fill="#38BDF8" />
+        </svg>
+    </div>
+
+    <!-- Clean Minimal Boss Health & Word-Phase Indicator -->
+    <div class="flex flex-col items-center gap-2">
+        <!-- Segmented word-phase ticks -->
+        <div class="flex items-center gap-1.5">
+            @for (int i = 0; i < Boss.Words.Count; i++)
+            {
+                bool done = i < Boss.CurrentWordIndex;
+                bool active = i == Boss.CurrentWordIndex;
+                <span class="h-[2px] w-4 transition-colors duration-150 @(done ? "bg-caret" : active ? "bg-main" : "bg-sub/25")"></span>
+            }
+        </div>
+
+        <!-- Thin 2px continuous health bar -->
+        <div class="w-48 h-[2px] bg-sub/20 overflow-hidden">
+            <div class="h-full bg-main transition-all duration-100"
+                 style="width: @(Boss.HealthPercentage.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+        </div>
+    </div>
 
     <!-- Timer (muted, small) -->
     <span class="text-sm text-sub font-mono @(Boss.TimeRemainingSeconds <= 10 ? "text-error" : "")">

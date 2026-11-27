@@ -17,7 +17,7 @@ public class BossEnemy : Enemy
     {
         Type = EnemyType.Boss;
         X = 50.0;
-        Y = 12.0; // Floats at the upper quadrant
+        Y = 30.0; // Aligns with centered boss wireframe icon
         Speed = 0.5;
         PointsValue = 2500;
     }
