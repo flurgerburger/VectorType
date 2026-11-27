@@ -40,18 +40,18 @@
 </div>
 
 <!-- Boss Health, Timer & Sentence cleanly positioned below the wireframe icon -->
-<div class="absolute -translate-x-1/2 @(IsDoubleBoss ? "w-[44%] max-w-md" : "w-full max-w-3xl") px-4 flex flex-col items-center gap-3 pointer-events-none select-none z-20"
-     style="left: @(Boss.X)%; top: @(IsDoubleBoss ? "35%" : "38%");">
+<div class="absolute -translate-x-1/2 @(IsDoubleBoss ? "w-[45%] max-w-lg" : "w-full max-w-3xl") px-4 flex flex-col items-center gap-3 pointer-events-none select-none z-20"
+     style="left: @(Boss.X)%; top: @(IsDoubleBoss ? "33%" : "36%");">
 
     <!-- Clean Minimal Boss Health & Word-Phase Indicator -->
-    <div class="flex flex-col items-center gap-1.5">
-        <!-- Segmented word-phase ticks -->
-        <div class="flex items-center gap-1">
+    <div class="flex flex-col items-center gap-1.5 max-w-full">
+        <!-- Segmented word-phase ticks (wraps cleanly for long prompts) -->
+        <div class="flex flex-wrap items-center justify-center gap-1 max-w-md">
             @for (int i = 0; i < Boss.Words.Count; i++)
             {
                 bool done = i < Boss.CurrentWordIndex;
                 bool active = i == Boss.CurrentWordIndex;
-                <span class="h-[2px] @(IsDoubleBoss ? "w-2.5" : "w-4") transition-colors duration-150 @(done ? "bg-caret" : active ? "bg-main" : "bg-sub/25")"></span>
+                <span class="h-[2px] @(IsDoubleBoss ? "w-2" : "w-3") transition-colors duration-150 @(done ? "bg-caret" : active ? "bg-main" : "bg-sub/25")"></span>
             }
         </div>
 
@@ -71,8 +71,8 @@
         }
     </div>
 
-    <!-- Sentence text block with typed/untyped coloring -->
-    <div class="font-mono @(IsDoubleBoss ? "text-lg sm:text-xl" : "text-2xl sm:text-[28px]") font-medium tracking-wide leading-relaxed flex flex-wrap justify-center gap-x-2.5 gap-y-1.5">
+    <!-- Sentence text block with typed/untyped coloring & clean line-height 1.6 wrapping -->
+    <div class="font-mono @(IsDoubleBoss ? "text-base sm:text-lg" : "text-xl sm:text-2xl") font-medium tracking-wide leading-[1.6] flex flex-wrap justify-center gap-x-2.5 gap-y-1 max-h-[50vh] overflow-y-auto">
         @for (int w = 0; w < Boss.Words.Count; w++)
         {
             var word = Boss.Words[w];

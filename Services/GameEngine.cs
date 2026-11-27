@@ -523,6 +523,19 @@ public class GameEngine : IAsyncDisposable
         _enemies.Add(enemy);
     }
 
+    private double CalculateBossTimeLimit(int totalChars)
+    {
+        double targetWpm = Difficulty switch
+        {
+            Difficulty.Easy => 38.0,
+            Difficulty.Medium => 54.0,
+            Difficulty.Hard => 66.0,
+            _ => 50.0
+        };
+        double charsPerSecond = (targetWpm * 5.0) / 60.0;
+        return Math.Round((totalChars / charsPerSecond) + 4.0, 1);
+    }
+
     private async Task TriggerBossFightAsync(int bossCount = 1)
     {
         State = GameState.BossFight;
@@ -534,7 +547,7 @@ public class GameEngine : IAsyncDisposable
         {
             string sentence = _wordBank.GetBossSentence(Difficulty, CurrentWave);
             var boss = new BossEnemy { X = 50.0, Y = 24.0, IsTargeted = true };
-            boss.InitializeSentence(sentence, Config.BossTimeLimitSeconds);
+            boss.InitializeSentence(sentence, CalculateBossTimeLimit(sentence.Length));
             _bosses.Add(boss);
             TargetEnemy = boss;
         }
@@ -549,11 +562,13 @@ public class GameEngine : IAsyncDisposable
                 s2 = _wordBank.GetBossSentence(Difficulty, CurrentWave + attempt + 2);
             }
 
+            double combinedTime = CalculateBossTimeLimit(s1.Length + s2.Length) + 4.0;
+
             var boss1 = new BossEnemy { X = 28.0, Y = 22.0, BossName = "CORE ALPHA" };
-            boss1.InitializeSentence(s1, Config.BossTimeLimitSeconds + 10.0);
+            boss1.InitializeSentence(s1, combinedTime);
 
             var boss2 = new BossEnemy { X = 72.0, Y = 22.0, BossName = "CORE OMEGA" };
-            boss2.InitializeSentence(s2, Config.BossTimeLimitSeconds + 10.0);
+            boss2.InitializeSentence(s2, combinedTime);
 
             _bosses.Add(boss1);
             _bosses.Add(boss2);
