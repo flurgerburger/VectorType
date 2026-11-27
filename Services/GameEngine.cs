@@ -51,6 +51,7 @@ public class GameEngine : IAsyncDisposable
 
     public BossEnemy? CurrentBoss { get; private set; }
     public Enemy? TargetEnemy { get; private set; }
+    public bool LastKeyWasError { get; private set; }
 
     // Visual FX
     private readonly List<Particle> _particles = [];
@@ -98,6 +99,7 @@ public class GameEngine : IAsyncDisposable
         _lasers.Clear();
         TargetEnemy = null;
         CurrentBoss = null;
+        LastKeyWasError = false;
         ScreenShakeTimer = 0;
 
         State = GameState.Playing;
@@ -137,6 +139,7 @@ public class GameEngine : IAsyncDisposable
         _lasers.Clear();
         TargetEnemy = null;
         CurrentBoss = null;
+        LastKeyWasError = false;
         ScreenShakeTimer = 0;
         State = GameState.Ready;
         NotifyStateChanged();
@@ -547,6 +550,7 @@ public class GameEngine : IAsyncDisposable
         bool matched = CurrentBoss.RegisterKeystroke(inputChar);
         if (matched)
         {
+            LastKeyWasError = false;
             Stats.RegisterKeypress(correct: true);
             SpawnLaserBeam(CurrentBoss.X, CurrentBoss.Y, "#bd00ff");
             SpawnWordParticles(CurrentBoss.X, CurrentBoss.Y, inputChar.ToString(), "#bd00ff", 3);
@@ -568,6 +572,7 @@ public class GameEngine : IAsyncDisposable
         bool hit = enemy.RegisterKeystroke(inputChar);
         if (!hit) return;
 
+        LastKeyWasError = false;
         Stats.RegisterKeypress(correct: true);
 
         // Fire laser beam from turret (50, 92) to enemy (X, Y)
@@ -592,6 +597,7 @@ public class GameEngine : IAsyncDisposable
 
     private async Task RegisterFailedKeystrokeAsync()
     {
+        LastKeyWasError = true;
         Stats.RegisterKeypress(correct: false);
         Stats.BreakCombo();
         await _sound.PlayKeyErrorAsync();
