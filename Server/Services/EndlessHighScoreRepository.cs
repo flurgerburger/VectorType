@@ -9,6 +9,7 @@ public record LeaderboardSubmitResult(bool MadeLeaderboard, int? Rank, IReadOnly
 public class EndlessHighScoreRepository
 {
     private const int MaxEntries = 5;
+    public const int MaxPlayerNameLength = 24;
 
     private static readonly (string Name, int Score, decimal Wpm)[] SeedEntries =
     [
@@ -201,6 +202,101 @@ public class EndlessHighScoreRepository
         return new LeaderboardSubmitResult(rank.HasValue, rank, entries);
     }
 
+    public async Task<LeaderboardSubmitResult> UpdatePlayerNameAsync(
+        DateTimeOffset createdAt,
+        int score,
+        string? playerName,
+        CancellationToken cancellationToken = default)
+    {
+        var safeName = SanitizeName(playerName);
+
+        if (_connectionString is null)
+        {
+            lock (_fallbackLock)
+            {
+                int idx = _fallbackEntries.FindIndex(e =>
+                    e.Score == score && Math.Abs((e.CreatedAt - createdAt).TotalMilliseconds) < 1000);
+
+                if (idx >= 0)
+                {
+                    var existing = _fallbackEntries[idx];
+                    _fallbackEntries[idx] = (safeName, existing.Score, existing.Wpm, existing.CreatedAt);
+                }
+
+                var ranked = BuildRankedEntries(_fallbackEntries);
+                var updatedRank = idx >= 0
+                    ? ranked.FirstOrDefault(e => e.Score == score && Math.Abs((e.CreatedAt - createdAt).TotalMilliseconds) < 1000)?.Rank
+                    : null;
+                return new LeaderboardSubmitResult(updatedRank.HasValue, updatedRank, ranked);
+            }
+        }
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync(cancellationToken);
+
+        const string updateSql = """
+            UPDATE endless_leaderboard
+            SET player_name = @name
+            WHERE id = (
+                SELECT id
+                FROM endless_leaderboard
+                WHERE score = @score
+                  AND ABS(EXTRACT(EPOCH FROM (created_at - @createdAt))) < 1.0
+                ORDER BY ABS(EXTRACT(EPOCH FROM (created_at - @createdAt))) ASC
+                LIMIT 1
+            )
+            RETURNING id;
+            """;
+
+        int? updatedId = null;
+        await using (var updateCmd = new NpgsqlCommand(updateSql, conn))
+        {
+            updateCmd.Parameters.AddWithValue("name", safeName);
+            updateCmd.Parameters.AddWithValue("score", score);
+            updateCmd.Parameters.AddWithValue("createdAt", createdAt);
+            var scalar = await updateCmd.ExecuteScalarAsync(cancellationToken);
+            if (scalar is not null && scalar is not DBNull)
+            {
+                updatedId = Convert.ToInt32(scalar);
+            }
+        }
+
+        const string topSql = """
+            SELECT id, player_name, score, wpm, created_at
+            FROM endless_leaderboard
+            ORDER BY score DESC, created_at ASC
+            LIMIT @limit;
+            """;
+
+        var entries = new List<LeaderboardEntry>();
+        int? rank = null;
+
+        await using (var topCmd = new NpgsqlCommand(topSql, conn))
+        {
+            topCmd.Parameters.AddWithValue("limit", MaxEntries);
+            await using var reader = await topCmd.ExecuteReaderAsync(cancellationToken);
+            int index = 1;
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                int id = reader.GetInt32(0);
+                if (updatedId.HasValue && id == updatedId.Value)
+                {
+                    rank = index;
+                }
+
+                entries.Add(new LeaderboardEntry(
+                    index,
+                    reader.GetString(1),
+                    reader.GetInt32(2),
+                    reader.GetDecimal(3),
+                    reader.GetFieldValue<DateTimeOffset>(4)));
+                index++;
+            }
+        }
+
+        return new LeaderboardSubmitResult(rank.HasValue, rank, entries);
+    }
+
     private static async Task<IReadOnlyList<LeaderboardEntry>> FetchTopEntriesFromDbAsync(
         NpgsqlConnection conn,
         CancellationToken cancellationToken)
@@ -250,7 +346,7 @@ public class EndlessHighScoreRepository
             return "anon";
         }
 
-        return trimmed.Length > 16 ? trimmed[..16] : trimmed;
+        return trimmed.Length > MaxPlayerNameLength ? trimmed[..MaxPlayerNameLength] : trimmed;
     }
 
     private static string? ParseDatabaseUrl(string? databaseUrl)

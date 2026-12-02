@@ -59,4 +59,30 @@ public class EndlessHighScoreService
             return null;
         }
     }
+
+    public async Task<LeaderboardSubmitResult?> UpdateEntryNameAsync(DateTimeOffset createdAt, int score, string playerName)
+    {
+        PlayerName = playerName;
+
+        try
+        {
+            var response = await _http.PutAsJsonAsync("api/endless-leaderboard/name", new
+            {
+                createdAt,
+                score,
+                playerName
+            });
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<LeaderboardSubmitResult>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

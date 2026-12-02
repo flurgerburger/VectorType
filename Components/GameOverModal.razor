@@ -1,5 +1,6 @@
 @using VectorType.Models
 @using VectorType.Services
+@inject EndlessHighScoreService HighScoreService
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg/95 select-none font-mono">
     <div class="w-full max-w-md flex flex-col gap-6 text-center">
@@ -23,6 +24,24 @@
                             <span class="text-xs font-semibold text-caret">
                                 @(rank == 1 ? "new #1 global record!" : $"ranked #{rank} on global leaderboard!")
                             </span>
+                            <div class="flex items-center justify-center gap-2 mt-1">
+                                <input type="text"
+                                       maxlength="24"
+                                       placeholder="enter callsign (max 24)"
+                                       @bind="_playerName"
+                                       @bind:event="oninput"
+                                       @onclick:stopPropagation="true"
+                                       @onkeydown="HandleNameKeyDown"
+                                       @onkeydown:stopPropagation="true"
+                                       class="w-52 px-2.5 py-1 rounded bg-transparent border border-sub/25 focus:border-caret/60 text-xs text-main placeholder:text-sub/40 outline-none" />
+                                <button type="button"
+                                        @onclick="SaveNameAsync"
+                                        @onclick:stopPropagation="true"
+                                        disabled="@_isSavingName"
+                                        class="px-3 py-1 rounded text-xs border border-caret/40 text-caret hover:bg-caret/10 disabled:opacity-50 transition-all">
+                                    @(_isSavingName ? "..." : (_nameSaved ? "saved" : "save"))
+                                </button>
+                            </div>
                         }
 
                         @if (EndlessLeaderboard.Entries.Count > 0)
@@ -43,7 +62,7 @@
                                             bool isPlayerRank = EndlessLeaderboard.MadeLeaderboard && EndlessLeaderboard.Rank == entry.Rank;
                                             <tr class="@(isPlayerRank ? "text-caret bg-caret/5" : "text-main/90")">
                                                 <td class="py-1.5 px-2.5 text-sub/70">@entry.Rank</td>
-                                                <td class="py-1.5 px-2.5">@entry.PlayerName</td>
+                                                <td class="py-1.5 px-2.5 max-w-[180px] truncate">@entry.PlayerName</td>
                                                 <td class="py-1.5 px-2.5 text-right">@entry.Score.ToString("N0")</td>
                                                 <td class="py-1.5 px-2.5 text-right text-sub/80">@entry.Wpm.ToString("0.#")</td>
                                             </tr>
@@ -103,8 +122,51 @@
 @code {
     [Parameter, EditorRequired] public required GameEngine Engine { get; set; }
     [Parameter] public LeaderboardSubmitResult? EndlessLeaderboard { get; set; }
+    [Parameter] public EventCallback<LeaderboardSubmitResult> OnLeaderboardUpdated { get; set; }
     [Parameter] public EventCallback OnRestart { get; set; }
     [Parameter] public EventCallback OnChangeDifficulty { get; set; }
+
+    private string _playerName = string.Empty;
+    private bool _isSavingName = false;
+    private bool _nameSaved = false;
+
+    protected override void OnInitialized()
+    {
+        _playerName = HighScoreService.PlayerName;
+    }
+
+    private async Task HandleNameKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveNameAsync();
+        }
+    }
+
+    private async Task SaveNameAsync()
+    {
+        if (_isSavingName || EndlessLeaderboard is not { MadeLeaderboard: true, Rank: int rank })
+        {
+            return;
+        }
+
+        var entry = EndlessLeaderboard.Entries.FirstOrDefault(e => e.Rank == rank);
+        if (entry is null)
+        {
+            return;
+        }
+
+        _isSavingName = true;
+        _nameSaved = false;
+        var updated = await HighScoreService.UpdateEntryNameAsync(entry.CreatedAt, entry.Score, _playerName);
+        _isSavingName = false;
+
+        if (updated is not null)
+        {
+            _nameSaved = true;
+            await OnLeaderboardUpdated.InvokeAsync(updated);
+        }
+    }
 
     private async Task OnRestartClicked() => await OnRestart.InvokeAsync();
     private async Task OnChangeDifficultyClicked() => await OnChangeDifficulty.InvokeAsync();
