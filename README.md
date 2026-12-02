@@ -6,7 +6,7 @@
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?logo=tailwind-css&logoColor=white)
 ![Web Audio API](https://img.shields.io/badge/Audio-Web%20Audio%20API-FF69B4)
 
-**Play:** https://soothing-vitality-production-31d57a2e.up.railway.app
+**Play:** https://vectortype-production.up.railway.app/
 
 > A fast-paced 2D neon-vector arcade typing game built with **Blazor WebAssembly (.NET 9)** and an **ASP.NET Core** backend, featuring a **60 FPS tick-based C# game loop**, dynamic difficulty scaling, boss sentence encounters, a PostgreSQL-backed **Endless Mode Top 5 Leaderboard**, and zero-dependency Web Audio synthesizer sound effects.
 
