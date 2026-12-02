@@ -293,7 +293,7 @@ public class GameEngine : IAsyncDisposable
 
         if (SpawnTimer >= interval && 
             _enemies.Count < GetMaxConcurrentEnemies() && 
-            (Mode == GameMode.Endless || EnemiesSpawnedInWave < TotalEnemiesInWave))
+            EnemiesSpawnedInWave < TotalEnemiesInWave)
         {
             SpawnTimer = 0;
             SpawnEnemy();
@@ -366,6 +366,7 @@ public class GameEngine : IAsyncDisposable
                     EnemiesSpawnedInWave = 0;
                     TotalEnemiesInWave = CalculateEnemiesForWave(CurrentWave);
                     SpawnTimer = 0;
+                    TriggerWaveBanner();
                 }
             }
         }
@@ -893,7 +894,7 @@ public class GameEngine : IAsyncDisposable
 
     private void TriggerWaveBanner()
     {
-        WaveBannerTimer = Mode == GameMode.Normal ? WaveBannerDuration : 0.0;
+        WaveBannerTimer = WaveBannerDuration;
     }
 
     public void TriggerScreenShake(double duration)
