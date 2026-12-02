@@ -1,4 +1,6 @@
 @using VectorType.Models
+@using VectorType.Services
+@inject EndlessHighScoreService HighScoreService
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg select-none">
     <div class="w-full max-w-xl flex flex-col gap-8 font-mono">
@@ -33,6 +35,12 @@
                     ? "clear all waves and defeat the boss to win."
                     : "infinite scaling. survive as long as you can.")
             </p>
+            @if (_mode == GameMode.Endless && _endlessHighScore is not null)
+            {
+                <p class="text-[11px] text-caret/90">
+                    global high score: @_endlessHighScore.HighScore.ToString("N0") · @_endlessHighScore.Wpm.ToString("0.#") wpm
+                </p>
+            }
         </div>
 
         <!-- Difficulty -->
@@ -87,11 +95,17 @@
     // overwritten whenever the parent re-renders (e.g. on every mouse move/click).
     private GameMode _mode;
     private Difficulty _difficulty;
+    private EndlessHighScore? _endlessHighScore;
 
     protected override void OnInitialized()
     {
         _mode = SelectedMode;
         _difficulty = SelectedDifficulty;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _endlessHighScore = await HighScoreService.GetEndlessHighScoreAsync();
     }
 
     private async Task OnStartClicked()
