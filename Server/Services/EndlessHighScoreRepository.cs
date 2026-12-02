@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace VectorType.Server.Services;
 
-public record LeaderboardEntry(int Rank, string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt);
+public record LeaderboardEntry(int Rank, string PlayerName, int Score, decimal Wpm, int WavesCleared, DateTimeOffset CreatedAt);
 
 public record LeaderboardSubmitResult(bool MadeLeaderboard, int? Rank, IReadOnlyList<LeaderboardEntry> Entries);
 
@@ -11,19 +11,19 @@ public class EndlessHighScoreRepository
     private const int MaxEntries = 5;
     public const int MaxPlayerNameLength = 24;
 
-    private static readonly (string Name, int Score, decimal Wpm)[] SeedEntries =
+    private static readonly (string Name, int Score, decimal Wpm, int WavesCleared)[] SeedEntries =
     [
-        ("vex", 4800, 58.0m),
-        ("null", 3600, 52.0m),
-        ("kestrel", 2500, 46.0m),
-        ("zero", 1600, 40.0m),
-        ("echo", 900, 34.0m)
+        ("vex", 4800, 58.0m, 8),
+        ("null", 3600, 52.0m, 6),
+        ("kestrel", 2500, 46.0m, 5),
+        ("zero", 1600, 40.0m, 3),
+        ("echo", 900, 34.0m, 2)
     ];
 
     private readonly string? _connectionString;
     private readonly ILogger<EndlessHighScoreRepository> _logger;
     private readonly object _fallbackLock = new();
-    private readonly List<(string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt)> _fallbackEntries;
+    private readonly List<(string PlayerName, int Score, decimal Wpm, int WavesCleared, DateTimeOffset CreatedAt)> _fallbackEntries;
 
     public EndlessHighScoreRepository(IConfiguration configuration, ILogger<EndlessHighScoreRepository> logger)
     {
@@ -33,7 +33,7 @@ public class EndlessHighScoreRepository
 
         var now = DateTimeOffset.UtcNow;
         _fallbackEntries = SeedEntries
-            .Select((e, i) => (e.Name, e.Score, e.Wpm, now.AddMinutes(-(i + 1) * 15)))
+            .Select((e, i) => (e.Name, e.Score, e.Wpm, e.WavesCleared, now.AddMinutes(-(i + 1) * 15)))
             .ToList();
 
         if (_connectionString is null)
@@ -52,12 +52,33 @@ public class EndlessHighScoreRepository
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(cancellationToken);
 
+        // Reset legacy leaderboard table that predates the waves_cleared column
+        const string legacyCheckSql = """
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name = 'endless_leaderboard'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'endless_leaderboard' AND column_name = 'waves_cleared'
+            );
+            """;
+
+        await using (var legacyCmd = new NpgsqlCommand(legacyCheckSql, conn))
+        {
+            if (Convert.ToBoolean(await legacyCmd.ExecuteScalarAsync(cancellationToken)))
+            {
+                await using var dropCmd = new NpgsqlCommand("DROP TABLE endless_leaderboard;", conn);
+                await dropCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
         const string createTableSql = """
             CREATE TABLE IF NOT EXISTS endless_leaderboard (
                 id SERIAL PRIMARY KEY,
                 player_name VARCHAR(24) NOT NULL,
                 score INT NOT NULL,
                 wpm DECIMAL(5,1) NOT NULL,
+                waves_cleared INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
             """;
@@ -74,8 +95,8 @@ public class EndlessHighScoreRepository
         if (count == 0)
         {
             const string insertSql = """
-                INSERT INTO endless_leaderboard (player_name, score, wpm, created_at)
-                VALUES (@name, @score, @wpm, NOW());
+                INSERT INTO endless_leaderboard (player_name, score, wpm, waves_cleared, created_at)
+                VALUES (@name, @score, @wpm, @waves, NOW());
                 """;
 
             foreach (var entry in SeedEntries)
@@ -84,6 +105,7 @@ public class EndlessHighScoreRepository
                 insertCmd.Parameters.AddWithValue("name", entry.Name);
                 insertCmd.Parameters.AddWithValue("score", entry.Score);
                 insertCmd.Parameters.AddWithValue("wpm", entry.Wpm);
+                insertCmd.Parameters.AddWithValue("waves", entry.WavesCleared);
                 await insertCmd.ExecuteNonQueryAsync(cancellationToken);
             }
         }
@@ -109,17 +131,19 @@ public class EndlessHighScoreRepository
         string? playerName,
         int score,
         decimal wpm,
+        int wavesCleared,
         CancellationToken cancellationToken = default)
     {
         var safeName = SanitizeName(playerName);
         var clampedWpm = Math.Round(Math.Clamp(wpm, 0m, 300m), 1);
+        var safeWaves = Math.Max(0, wavesCleared);
 
         if (_connectionString is null)
         {
             lock (_fallbackLock)
             {
                 var now = DateTimeOffset.UtcNow;
-                var candidate = (PlayerName: safeName, Score: score, Wpm: clampedWpm, CreatedAt: now);
+                var candidate = (PlayerName: safeName, Score: score, Wpm: clampedWpm, WavesCleared: safeWaves, CreatedAt: now);
                 _fallbackEntries.Add(candidate);
                 _fallbackEntries.Sort((a, b) =>
                 {
@@ -142,8 +166,8 @@ public class EndlessHighScoreRepository
         await conn.OpenAsync(cancellationToken);
 
         const string insertSql = """
-            INSERT INTO endless_leaderboard (player_name, score, wpm, created_at)
-            VALUES (@name, @score, @wpm, NOW())
+            INSERT INTO endless_leaderboard (player_name, score, wpm, waves_cleared, created_at)
+            VALUES (@name, @score, @wpm, @waves, NOW())
             RETURNING id;
             """;
 
@@ -153,11 +177,12 @@ public class EndlessHighScoreRepository
             insertCmd.Parameters.AddWithValue("name", safeName);
             insertCmd.Parameters.AddWithValue("score", score);
             insertCmd.Parameters.AddWithValue("wpm", clampedWpm);
+            insertCmd.Parameters.AddWithValue("waves", safeWaves);
             insertedId = Convert.ToInt32(await insertCmd.ExecuteScalarAsync(cancellationToken));
         }
 
         const string topIdsSql = """
-            SELECT id, player_name, score, wpm, created_at
+            SELECT id, player_name, score, wpm, waves_cleared, created_at
             FROM endless_leaderboard
             ORDER BY score DESC, created_at ASC
             LIMIT @limit;
@@ -186,7 +211,8 @@ public class EndlessHighScoreRepository
                     reader.GetString(1),
                     reader.GetInt32(2),
                     reader.GetDecimal(3),
-                    reader.GetFieldValue<DateTimeOffset>(4)));
+                    reader.GetInt32(4),
+                    reader.GetFieldValue<DateTimeOffset>(5)));
                 index++;
             }
         }
@@ -220,7 +246,7 @@ public class EndlessHighScoreRepository
                 if (idx >= 0)
                 {
                     var existing = _fallbackEntries[idx];
-                    _fallbackEntries[idx] = (safeName, existing.Score, existing.Wpm, existing.CreatedAt);
+                    _fallbackEntries[idx] = (safeName, existing.Score, existing.Wpm, existing.WavesCleared, existing.CreatedAt);
                 }
 
                 var ranked = BuildRankedEntries(_fallbackEntries);
@@ -262,7 +288,7 @@ public class EndlessHighScoreRepository
         }
 
         const string topSql = """
-            SELECT id, player_name, score, wpm, created_at
+            SELECT id, player_name, score, wpm, waves_cleared, created_at
             FROM endless_leaderboard
             ORDER BY score DESC, created_at ASC
             LIMIT @limit;
@@ -289,7 +315,8 @@ public class EndlessHighScoreRepository
                     reader.GetString(1),
                     reader.GetInt32(2),
                     reader.GetDecimal(3),
-                    reader.GetFieldValue<DateTimeOffset>(4)));
+                    reader.GetInt32(4),
+                    reader.GetFieldValue<DateTimeOffset>(5)));
                 index++;
             }
         }
@@ -302,7 +329,7 @@ public class EndlessHighScoreRepository
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT player_name, score, wpm, created_at
+            SELECT player_name, score, wpm, waves_cleared, created_at
             FROM endless_leaderboard
             ORDER BY score DESC, created_at ASC
             LIMIT @limit;
@@ -321,20 +348,21 @@ public class EndlessHighScoreRepository
                 reader.GetString(0),
                 reader.GetInt32(1),
                 reader.GetDecimal(2),
-                reader.GetFieldValue<DateTimeOffset>(3)));
+                reader.GetInt32(3),
+                reader.GetFieldValue<DateTimeOffset>(4)));
         }
 
         return entries;
     }
 
     private static IReadOnlyList<LeaderboardEntry> BuildRankedEntries(
-        IEnumerable<(string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt)> source)
+        IEnumerable<(string PlayerName, int Score, decimal Wpm, int WavesCleared, DateTimeOffset CreatedAt)> source)
     {
         return source
             .OrderByDescending(e => e.Score)
             .ThenBy(e => e.CreatedAt)
             .Take(MaxEntries)
-            .Select((e, i) => new LeaderboardEntry(i + 1, e.PlayerName, e.Score, e.Wpm, e.CreatedAt))
+            .Select((e, i) => new LeaderboardEntry(i + 1, e.PlayerName, e.Score, e.Wpm, e.WavesCleared, e.CreatedAt))
             .ToList();
     }
 
