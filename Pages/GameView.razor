@@ -113,6 +113,7 @@
     {
         <GameOverModal Engine="@Engine"
                        EndlessLeaderboard="@_endlessLeaderboardResult"
+                       OnLeaderboardUpdated="@HandleLeaderboardUpdated"
                        OnRestart="@HandleRestartGame"
                        OnChangeDifficulty="@HandleReturnToMenu" />
     }
@@ -172,6 +173,11 @@
             Engine.Stats.CurrentWpm,
             Engine.Difficulty);
         await InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLeaderboardUpdated(LeaderboardSubmitResult updated)
+    {
+        _endlessLeaderboardResult = updated;
     }
 
     private async Task FocusInputAsync()

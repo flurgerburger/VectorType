@@ -44,11 +44,12 @@
                     <div class="flex items-center gap-2">
                         <span class="text-[11px] text-sub/70">callsign</span>
                         <input type="text"
-                               maxlength="16"
+                               maxlength="24"
                                placeholder="anon"
                                @bind="HighScoreService.PlayerName"
                                @bind:event="oninput"
-                               class="w-36 px-2 py-1 rounded bg-transparent border border-sub/20 focus:border-main/40 text-xs text-main placeholder:text-sub/40 outline-none" />
+                               @onclick:stopPropagation="true"
+                               class="w-52 px-2 py-1 rounded bg-transparent border border-sub/20 focus:border-main/40 text-xs text-main placeholder:text-sub/40 outline-none" />
                     </div>
                     @if (_leaderboard.Count > 0)
                     {
@@ -67,7 +68,7 @@
                                     {
                                         <tr class="@(entry.Rank == 1 ? "text-caret" : "text-main/90")">
                                             <td class="py-1.5 px-2.5 text-sub/70">@entry.Rank</td>
-                                            <td class="py-1.5 px-2.5">@entry.PlayerName</td>
+                                            <td class="py-1.5 px-2.5 max-w-[200px] truncate">@entry.PlayerName</td>
                                             <td class="py-1.5 px-2.5 text-right">@entry.Score.ToString("N0")</td>
                                             <td class="py-1.5 px-2.5 text-right text-sub/80">@entry.Wpm.ToString("0.#")</td>
                                         </tr>

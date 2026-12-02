@@ -40,8 +40,20 @@ app.MapPost("/api/endless-leaderboard", async (SubmitLeaderboardRequest request,
     return Results.Ok(result);
 });
 
+app.MapPut("/api/endless-leaderboard/name", async (UpdateLeaderboardNameRequest request, EndlessHighScoreRepository repository, CancellationToken ct) =>
+{
+    if (request.Score < 0)
+    {
+        return Results.BadRequest(new { error = "Score must be non-negative." });
+    }
+
+    var result = await repository.UpdatePlayerNameAsync(request.CreatedAt, request.Score, request.PlayerName, ct);
+    return Results.Ok(result);
+});
+
 app.MapFallbackToFile("index.html");
 
 app.Run();
 
 public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm, string? Difficulty = null);
+public record UpdateLeaderboardNameRequest(DateTimeOffset CreatedAt, int Score, string? PlayerName);
