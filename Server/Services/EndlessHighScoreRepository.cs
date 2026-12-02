@@ -2,19 +2,27 @@ using Npgsql;
 
 namespace VectorType.Server.Services;
 
-public record EndlessHighScoreRecord(int HighScore, decimal Wpm, DateTimeOffset UpdatedAt);
+public record LeaderboardEntry(int Rank, string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt);
 
-public record EndlessHighScoreUpdateResult(bool IsNewRecord, int HighScore, decimal Wpm, DateTimeOffset UpdatedAt);
+public record LeaderboardSubmitResult(bool MadeLeaderboard, int? Rank, IReadOnlyList<LeaderboardEntry> Entries);
 
 public class EndlessHighScoreRepository
 {
-    private const int DefaultSeedScore = 12500;
-    private const decimal DefaultSeedWpm = 64.0m;
+    private const int MaxEntries = 5;
+
+    private static readonly (string Name, int Score, decimal Wpm)[] SeedEntries =
+    [
+        ("vex", 4800, 58.0m),
+        ("null", 3600, 52.0m),
+        ("kestrel", 2500, 46.0m),
+        ("zero", 1600, 40.0m),
+        ("echo", 900, 34.0m)
+    ];
 
     private readonly string? _connectionString;
     private readonly ILogger<EndlessHighScoreRepository> _logger;
     private readonly object _fallbackLock = new();
-    private EndlessHighScoreRecord _fallbackRecord = new(DefaultSeedScore, DefaultSeedWpm, DateTimeOffset.UtcNow);
+    private readonly List<(string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt)> _fallbackEntries;
 
     public EndlessHighScoreRepository(IConfiguration configuration, ILogger<EndlessHighScoreRepository> logger)
     {
@@ -22,9 +30,14 @@ public class EndlessHighScoreRepository
         var databaseUrl = configuration["DATABASE_URL"] ?? Environment.GetEnvironmentVariable("DATABASE_URL");
         _connectionString = ParseDatabaseUrl(databaseUrl);
 
+        var now = DateTimeOffset.UtcNow;
+        _fallbackEntries = SeedEntries
+            .Select((e, i) => (e.Name, e.Score, e.Wpm, now.AddMinutes(-(i + 1) * 15)))
+            .ToList();
+
         if (_connectionString is null)
         {
-            _logger.LogWarning("DATABASE_URL is not set. Using in-memory fallback for Endless high score.");
+            _logger.LogWarning("DATABASE_URL is not set. Using in-memory fallback for Endless leaderboard.");
         }
     }
 
@@ -39,11 +52,12 @@ public class EndlessHighScoreRepository
         await conn.OpenAsync(cancellationToken);
 
         const string createTableSql = """
-            CREATE TABLE IF NOT EXISTS endless_highscore (
-                id INT PRIMARY KEY,
-                high_score INT NOT NULL,
+            CREATE TABLE IF NOT EXISTS endless_leaderboard (
+                id SERIAL PRIMARY KEY,
+                player_name VARCHAR(24) NOT NULL,
+                score INT NOT NULL,
                 wpm DECIMAL(5,1) NOT NULL,
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
             """;
 
@@ -52,102 +66,191 @@ public class EndlessHighScoreRepository
             await createCmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        const string seedSql = """
-            INSERT INTO endless_highscore (id, high_score, wpm, updated_at)
-            SELECT 1, @score, @wpm, NOW()
-            WHERE NOT EXISTS (SELECT 1 FROM endless_highscore);
-            """;
+        const string countSql = "SELECT COUNT(*) FROM endless_leaderboard;";
+        await using var countCmd = new NpgsqlCommand(countSql, conn);
+        var count = Convert.ToInt64(await countCmd.ExecuteScalarAsync(cancellationToken));
 
-        await using var seedCmd = new NpgsqlCommand(seedSql, conn);
-        seedCmd.Parameters.AddWithValue("score", DefaultSeedScore);
-        seedCmd.Parameters.AddWithValue("wpm", DefaultSeedWpm);
-        await seedCmd.ExecuteNonQueryAsync(cancellationToken);
+        if (count == 0)
+        {
+            const string insertSql = """
+                INSERT INTO endless_leaderboard (player_name, score, wpm, created_at)
+                VALUES (@name, @score, @wpm, NOW());
+                """;
+
+            foreach (var entry in SeedEntries)
+            {
+                await using var insertCmd = new NpgsqlCommand(insertSql, conn);
+                insertCmd.Parameters.AddWithValue("name", entry.Name);
+                insertCmd.Parameters.AddWithValue("score", entry.Score);
+                insertCmd.Parameters.AddWithValue("wpm", entry.Wpm);
+                await insertCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
     }
 
-    public async Task<EndlessHighScoreRecord> GetEndlessHighScoreAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<LeaderboardEntry>> GetTopEntriesAsync(CancellationToken cancellationToken = default)
     {
         if (_connectionString is null)
         {
             lock (_fallbackLock)
             {
-                return _fallbackRecord;
+                return BuildRankedEntries(_fallbackEntries);
             }
         }
 
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(cancellationToken);
 
-        const string sql = """
-            SELECT high_score, wpm, updated_at
-            FROM endless_highscore
-            ORDER BY id
-            LIMIT 1;
-            """;
-
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        if (await reader.ReadAsync(cancellationToken))
-        {
-            return new EndlessHighScoreRecord(
-                reader.GetInt32(0),
-                reader.GetDecimal(1),
-                reader.GetFieldValue<DateTimeOffset>(2));
-        }
-
-        return new EndlessHighScoreRecord(DefaultSeedScore, DefaultSeedWpm, DateTimeOffset.UtcNow);
+        return await FetchTopEntriesFromDbAsync(conn, cancellationToken);
     }
 
-    public async Task<EndlessHighScoreUpdateResult> TryUpdateEndlessHighScoreAsync(
+    public async Task<LeaderboardSubmitResult> TrySubmitScoreAsync(
+        string? playerName,
         int score,
         decimal wpm,
         CancellationToken cancellationToken = default)
     {
+        var safeName = SanitizeName(playerName);
         var clampedWpm = Math.Round(Math.Clamp(wpm, 0m, 300m), 1);
 
         if (_connectionString is null)
         {
             lock (_fallbackLock)
             {
-                if (score > _fallbackRecord.HighScore)
+                var now = DateTimeOffset.UtcNow;
+                var candidate = (PlayerName: safeName, Score: score, Wpm: clampedWpm, CreatedAt: now);
+                _fallbackEntries.Add(candidate);
+                _fallbackEntries.Sort((a, b) =>
                 {
-                    _fallbackRecord = new EndlessHighScoreRecord(score, clampedWpm, DateTimeOffset.UtcNow);
-                    return new EndlessHighScoreUpdateResult(true, _fallbackRecord.HighScore, _fallbackRecord.Wpm, _fallbackRecord.UpdatedAt);
+                    int cmp = b.Score.CompareTo(a.Score);
+                    return cmp != 0 ? cmp : a.CreatedAt.CompareTo(b.CreatedAt);
+                });
+
+                if (_fallbackEntries.Count > MaxEntries)
+                {
+                    _fallbackEntries.RemoveRange(MaxEntries, _fallbackEntries.Count - MaxEntries);
                 }
 
-                return new EndlessHighScoreUpdateResult(false, _fallbackRecord.HighScore, _fallbackRecord.Wpm, _fallbackRecord.UpdatedAt);
+                var ranked = BuildRankedEntries(_fallbackEntries);
+                var insertedRank = ranked.FirstOrDefault(e => e.CreatedAt == now && e.Score == score && e.PlayerName == safeName)?.Rank;
+                return new LeaderboardSubmitResult(insertedRank.HasValue, insertedRank, ranked);
             }
         }
 
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync(cancellationToken);
 
-        const string updateSql = """
-            UPDATE endless_highscore
-            SET high_score = @score,
-                wpm = @wpm,
-                updated_at = NOW()
-            WHERE high_score < @score
-            RETURNING high_score, wpm, updated_at;
+        const string insertSql = """
+            INSERT INTO endless_leaderboard (player_name, score, wpm, created_at)
+            VALUES (@name, @score, @wpm, NOW())
+            RETURNING id;
             """;
 
-        await using (var cmd = new NpgsqlCommand(updateSql, conn))
+        int insertedId;
+        await using (var insertCmd = new NpgsqlCommand(insertSql, conn))
         {
-            cmd.Parameters.AddWithValue("score", score);
-            cmd.Parameters.AddWithValue("wpm", clampedWpm);
+            insertCmd.Parameters.AddWithValue("name", safeName);
+            insertCmd.Parameters.AddWithValue("score", score);
+            insertCmd.Parameters.AddWithValue("wpm", clampedWpm);
+            insertedId = Convert.ToInt32(await insertCmd.ExecuteScalarAsync(cancellationToken));
+        }
 
-            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            if (await reader.ReadAsync(cancellationToken))
+        const string topIdsSql = """
+            SELECT id, player_name, score, wpm, created_at
+            FROM endless_leaderboard
+            ORDER BY score DESC, created_at ASC
+            LIMIT @limit;
+            """;
+
+        var entries = new List<LeaderboardEntry>();
+        var keepIds = new List<int>();
+        int? rank = null;
+
+        await using (var topCmd = new NpgsqlCommand(topIdsSql, conn))
+        {
+            topCmd.Parameters.AddWithValue("limit", MaxEntries);
+            await using var reader = await topCmd.ExecuteReaderAsync(cancellationToken);
+            int index = 1;
+            while (await reader.ReadAsync(cancellationToken))
             {
-                return new EndlessHighScoreUpdateResult(
-                    true,
-                    reader.GetInt32(0),
-                    reader.GetDecimal(1),
-                    reader.GetFieldValue<DateTimeOffset>(2));
+                int id = reader.GetInt32(0);
+                keepIds.Add(id);
+                if (id == insertedId)
+                {
+                    rank = index;
+                }
+
+                entries.Add(new LeaderboardEntry(
+                    index,
+                    reader.GetString(1),
+                    reader.GetInt32(2),
+                    reader.GetDecimal(3),
+                    reader.GetFieldValue<DateTimeOffset>(4)));
+                index++;
             }
         }
 
-        var current = await GetEndlessHighScoreAsync(cancellationToken);
-        return new EndlessHighScoreUpdateResult(false, current.HighScore, current.Wpm, current.UpdatedAt);
+        if (keepIds.Count > 0)
+        {
+            const string pruneSql = "DELETE FROM endless_leaderboard WHERE id <> ALL(@ids);";
+            await using var pruneCmd = new NpgsqlCommand(pruneSql, conn);
+            pruneCmd.Parameters.AddWithValue("ids", keepIds.ToArray());
+            await pruneCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return new LeaderboardSubmitResult(rank.HasValue, rank, entries);
+    }
+
+    private static async Task<IReadOnlyList<LeaderboardEntry>> FetchTopEntriesFromDbAsync(
+        NpgsqlConnection conn,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT player_name, score, wpm, created_at
+            FROM endless_leaderboard
+            ORDER BY score DESC, created_at ASC
+            LIMIT @limit;
+            """;
+
+        var entries = new List<LeaderboardEntry>();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("limit", MaxEntries);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+
+        int rank = 1;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            entries.Add(new LeaderboardEntry(
+                rank++,
+                reader.GetString(0),
+                reader.GetInt32(1),
+                reader.GetDecimal(2),
+                reader.GetFieldValue<DateTimeOffset>(3)));
+        }
+
+        return entries;
+    }
+
+    private static IReadOnlyList<LeaderboardEntry> BuildRankedEntries(
+        IEnumerable<(string PlayerName, int Score, decimal Wpm, DateTimeOffset CreatedAt)> source)
+    {
+        return source
+            .OrderByDescending(e => e.Score)
+            .ThenBy(e => e.CreatedAt)
+            .Take(MaxEntries)
+            .Select((e, i) => new LeaderboardEntry(i + 1, e.PlayerName, e.Score, e.Wpm, e.CreatedAt))
+            .ToList();
+    }
+
+    private static string SanitizeName(string? playerName)
+    {
+        var trimmed = (playerName ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return "anon";
+        }
+
+        return trimmed.Length > 16 ? trimmed[..16] : trimmed;
     }
 
     private static string? ParseDatabaseUrl(string? databaseUrl)
@@ -160,7 +263,6 @@ public class EndlessHighScoreRepository
         if (!databaseUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
             !databaseUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
         {
-            // Already a standard Npgsql connection string
             return databaseUrl;
         }
 

@@ -112,7 +112,7 @@
     @if (Engine.State == GameState.GameOver)
     {
         <GameOverModal Engine="@Engine"
-                       EndlessHighScore="@_endlessHighScoreResult"
+                       EndlessLeaderboard="@_endlessLeaderboardResult"
                        OnRestart="@HandleRestartGame"
                        OnChangeDifficulty="@HandleReturnToMenu" />
     }
@@ -131,7 +131,7 @@
     private ElementReference _keystrokeInput;
     private bool _isTyping = false;
     private bool _endlessScoreSubmitted = false;
-    private EndlessHighScoreUpdateResult? _endlessHighScoreResult;
+    private LeaderboardSubmitResult? _endlessLeaderboardResult;
 
     protected override void OnInitialized()
     {
@@ -164,7 +164,7 @@
 
     private async Task SubmitEndlessHighScoreAsync()
     {
-        _endlessHighScoreResult = await HighScoreService.TryUpdateEndlessHighScoreAsync(
+        _endlessLeaderboardResult = await HighScoreService.TrySubmitScoreAsync(
             Engine.Stats.Score,
             Engine.Stats.CurrentWpm);
         await InvokeAsync(StateHasChanged);
@@ -185,7 +185,7 @@
     private async Task HandleStartGame((GameMode mode, Difficulty diff) selection)
     {
         _endlessScoreSubmitted = false;
-        _endlessHighScoreResult = null;
+        _endlessLeaderboardResult = null;
         await Engine.StartGameAsync(selection.mode, selection.diff);
         await FocusInputAsync();
     }
@@ -193,7 +193,7 @@
     private async Task HandleRestartGame()
     {
         _endlessScoreSubmitted = false;
-        _endlessHighScoreResult = null;
+        _endlessLeaderboardResult = null;
         await Engine.StartGameAsync(Engine.Mode, Engine.Difficulty);
         await FocusInputAsync();
     }
