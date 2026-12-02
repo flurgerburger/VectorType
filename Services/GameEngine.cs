@@ -353,16 +353,12 @@ public class GameEngine : IAsyncDisposable
         }
         else if (Mode == GameMode.Endless)
         {
-            // In endless mode, trigger a boss at milestone waves (every 5th on Hard for double boss, every 4th otherwise)
+            // In endless mode, trigger a boss every 5 waves (double boss on Hard, single boss otherwise)
             if (EnemiesSpawnedInWave >= TotalEnemiesInWave && _enemies.Count == 0)
             {
-                if (Difficulty == Difficulty.Hard && CurrentWave % 5 == 0)
+                if (CurrentWave % 5 == 0)
                 {
-                    await TriggerBossFightAsync(bossCount: 2);
-                }
-                else if (Difficulty != Difficulty.Hard && CurrentWave % 4 == 0)
-                {
-                    await TriggerBossFightAsync(bossCount: 1);
+                    await TriggerBossFightAsync(bossCount: Difficulty == Difficulty.Hard ? 2 : 1);
                 }
                 else
                 {
