@@ -153,7 +153,10 @@
             _isTyping = false;
         }
 
-        if (Engine.State == GameState.GameOver && Engine.Mode == GameMode.Endless && !_endlessScoreSubmitted)
+        if (Engine.State == GameState.GameOver &&
+            Engine.Mode == GameMode.Endless &&
+            Engine.Difficulty == Difficulty.Hard &&
+            !_endlessScoreSubmitted)
         {
             _endlessScoreSubmitted = true;
             _ = SubmitEndlessHighScoreAsync();
@@ -166,7 +169,8 @@
     {
         _endlessLeaderboardResult = await HighScoreService.TrySubmitScoreAsync(
             Engine.Stats.Score,
-            Engine.Stats.CurrentWpm);
+            Engine.Stats.CurrentWpm,
+            Engine.Difficulty);
         await InvokeAsync(StateHasChanged);
     }
 

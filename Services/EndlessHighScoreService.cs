@@ -27,8 +27,13 @@ public class EndlessHighScoreService
         }
     }
 
-    public async Task<LeaderboardSubmitResult?> TrySubmitScoreAsync(long score, double wpm)
+    public async Task<LeaderboardSubmitResult?> TrySubmitScoreAsync(long score, double wpm, Difficulty difficulty)
     {
+        if (difficulty != Difficulty.Hard)
+        {
+            return null;
+        }
+
         try
         {
             int safeScore = (int)Math.Clamp(score, 0, int.MaxValue);
@@ -38,7 +43,8 @@ public class EndlessHighScoreService
             {
                 playerName = PlayerName,
                 score = safeScore,
-                wpm = safeWpm
+                wpm = safeWpm,
+                difficulty = difficulty.ToString()
             });
 
             if (!response.IsSuccessStatusCode)

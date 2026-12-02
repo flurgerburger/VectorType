@@ -38,6 +38,9 @@
             @if (_mode == GameMode.Endless)
             {
                 <div class="mt-2 flex flex-col gap-2">
+                    <p class="text-[11px] @(_difficulty == Difficulty.Hard ? "text-sub/70" : "text-caret/80")">
+                        only hard difficulty qualifies for the global leaderboard.
+                    </p>
                     <div class="flex items-center gap-2">
                         <span class="text-[11px] text-sub/70">callsign</span>
                         <input type="text"
