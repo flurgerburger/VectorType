@@ -5,6 +5,7 @@
 @using VectorType.Components
 @inject GameEngine Engine
 @inject ISoundService Sound
+@inject EndlessHighScoreService HighScoreService
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
@@ -111,6 +112,7 @@
     @if (Engine.State == GameState.GameOver)
     {
         <GameOverModal Engine="@Engine"
+                       EndlessHighScore="@_endlessHighScoreResult"
                        OnRestart="@HandleRestartGame"
                        OnChangeDifficulty="@HandleReturnToMenu" />
     }
@@ -128,6 +130,8 @@
     private ElementReference _gameContainer;
     private ElementReference _keystrokeInput;
     private bool _isTyping = false;
+    private bool _endlessScoreSubmitted = false;
+    private EndlessHighScoreUpdateResult? _endlessHighScoreResult;
 
     protected override void OnInitialized()
     {
@@ -148,7 +152,22 @@
         {
             _isTyping = false;
         }
+
+        if (Engine.State == GameState.GameOver && Engine.Mode == GameMode.Endless && !_endlessScoreSubmitted)
+        {
+            _endlessScoreSubmitted = true;
+            _ = SubmitEndlessHighScoreAsync();
+        }
+
         InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SubmitEndlessHighScoreAsync()
+    {
+        _endlessHighScoreResult = await HighScoreService.TryUpdateEndlessHighScoreAsync(
+            Engine.Stats.Score,
+            Engine.Stats.CurrentWpm);
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task FocusInputAsync()
@@ -165,12 +184,16 @@
 
     private async Task HandleStartGame((GameMode mode, Difficulty diff) selection)
     {
+        _endlessScoreSubmitted = false;
+        _endlessHighScoreResult = null;
         await Engine.StartGameAsync(selection.mode, selection.diff);
         await FocusInputAsync();
     }
 
     private async Task HandleRestartGame()
     {
+        _endlessScoreSubmitted = false;
+        _endlessHighScoreResult = null;
         await Engine.StartGameAsync(Engine.Mode, Engine.Difficulty);
         await FocusInputAsync();
     }

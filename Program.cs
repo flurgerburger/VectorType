@@ -12,6 +12,7 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 // VectorType Game Services
 builder.Services.AddSingleton<IWordBankService, WordBankService>();
 builder.Services.AddScoped<ISoundService, SoundService>();
+builder.Services.AddScoped<EndlessHighScoreService>();
 builder.Services.AddScoped<GameEngine>();
 
 await builder.Build().RunAsync();
