@@ -26,6 +26,11 @@ app.MapGet("/api/endless-leaderboard", async (EndlessHighScoreRepository reposit
 
 app.MapPost("/api/endless-leaderboard", async (SubmitLeaderboardRequest request, EndlessHighScoreRepository repository, CancellationToken ct) =>
 {
+    if (!string.Equals(request.Difficulty, "Hard", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.BadRequest(new { error = "Only Hard difficulty qualifies for the endless leaderboard." });
+    }
+
     if (request.Score < 0)
     {
         return Results.BadRequest(new { error = "Score must be non-negative." });
@@ -39,4 +44,4 @@ app.MapFallbackToFile("index.html");
 
 app.Run();
 
-public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm);
+public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm, string? Difficulty = null);
