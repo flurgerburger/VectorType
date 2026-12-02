@@ -47,6 +47,8 @@ public class GameEngine : IAsyncDisposable
     public int EnemiesSpawnedInWave { get; private set; } = 0;
     public int TotalEnemiesInWave { get; private set; } = 8;
     public double SpawnTimer { get; private set; } = 0.0;
+    public double WaveBannerTimer { get; private set; } = 0.0;
+    private const double WaveBannerDuration = 1.8;
 
     // Entities
     private readonly List<Enemy> _enemies = [];
@@ -110,6 +112,7 @@ public class GameEngine : IAsyncDisposable
         EnemiesSpawnedInWave = 0;
         TotalEnemiesInWave = CalculateEnemiesForWave(CurrentWave);
         SpawnTimer = 0.5; // Quick initial spawn
+        TriggerWaveBanner();
 
         Stats.Reset();
         _enemies.Clear();
@@ -253,6 +256,12 @@ public class GameEngine : IAsyncDisposable
             HealFlashTimer = Math.Max(0, HealFlashTimer - dt);
         }
 
+        // Wave banner decay
+        if (WaveBannerTimer > 0)
+        {
+            WaveBannerTimer = Math.Max(0, WaveBannerTimer - dt);
+        }
+
         // Shield regeneration logic
         ShieldRegenTimer += dt;
         if (ShieldRegenTimer >= ShieldRegenDelay && PlayerShield < PlayerMaxShield)
@@ -333,6 +342,7 @@ public class GameEngine : IAsyncDisposable
                     EnemiesSpawnedInWave = 0;
                     TotalEnemiesInWave = CalculateEnemiesForWave(CurrentWave);
                     SpawnTimer = 0;
+                    TriggerWaveBanner();
                 }
                 else
                 {
@@ -343,16 +353,12 @@ public class GameEngine : IAsyncDisposable
         }
         else if (Mode == GameMode.Endless)
         {
-            // In endless mode, trigger a boss at milestone waves (every 5th on Hard for double boss, every 4th otherwise)
+            // In endless mode, trigger a boss every 5 waves (double boss on Hard, single boss otherwise)
             if (EnemiesSpawnedInWave >= TotalEnemiesInWave && _enemies.Count == 0)
             {
-                if (Difficulty == Difficulty.Hard && CurrentWave % 5 == 0)
+                if (CurrentWave % 5 == 0)
                 {
-                    await TriggerBossFightAsync(bossCount: 2);
-                }
-                else if (Difficulty != Difficulty.Hard && CurrentWave % 4 == 0)
-                {
-                    await TriggerBossFightAsync(bossCount: 1);
+                    await TriggerBossFightAsync(bossCount: Difficulty == Difficulty.Hard ? 2 : 1);
                 }
                 else
                 {
@@ -815,6 +821,7 @@ public class GameEngine : IAsyncDisposable
             TotalEnemiesInWave = CalculateEnemiesForWave(CurrentWave);
             SpawnTimer = 0;
             State = GameState.Playing;
+            TriggerWaveBanner();
         }
     }
 
@@ -882,6 +889,11 @@ public class GameEngine : IAsyncDisposable
         TriggerScreenShake(1.2);
         await _sound.PlayGameOverAsync();
         NotifyStateChanged();
+    }
+
+    private void TriggerWaveBanner()
+    {
+        WaveBannerTimer = Mode == GameMode.Normal ? WaveBannerDuration : 0.0;
     }
 
     public void TriggerScreenShake(double duration)
