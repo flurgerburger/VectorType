@@ -35,11 +35,45 @@
                     ? "clear all waves and defeat the boss to win."
                     : "infinite scaling. survive as long as you can.")
             </p>
-            @if (_mode == GameMode.Endless && _endlessHighScore is not null)
+            @if (_mode == GameMode.Endless)
             {
-                <p class="text-[11px] text-caret/90">
-                    global high score: @_endlessHighScore.HighScore.ToString("N0") · @_endlessHighScore.Wpm.ToString("0.#") wpm
-                </p>
+                <div class="mt-2 flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-sub/70">callsign</span>
+                        <input type="text"
+                               maxlength="16"
+                               placeholder="anon"
+                               @bind="HighScoreService.PlayerName"
+                               @bind:event="oninput"
+                               class="w-36 px-2 py-1 rounded bg-transparent border border-sub/20 focus:border-main/40 text-xs text-main placeholder:text-sub/40 outline-none" />
+                    </div>
+                    @if (_leaderboard.Count > 0)
+                    {
+                        <div class="border border-sub/15 rounded-lg overflow-hidden">
+                            <table class="w-full text-left text-[11px]">
+                                <thead class="text-sub/60 border-b border-sub/15">
+                                    <tr>
+                                        <th class="py-1.5 px-2.5 font-normal">#</th>
+                                        <th class="py-1.5 px-2.5 font-normal">pilot</th>
+                                        <th class="py-1.5 px-2.5 font-normal text-right">score</th>
+                                        <th class="py-1.5 px-2.5 font-normal text-right">wpm</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-sub/10">
+                                    @foreach (var entry in _leaderboard)
+                                    {
+                                        <tr class="@(entry.Rank == 1 ? "text-caret" : "text-main/90")">
+                                            <td class="py-1.5 px-2.5 text-sub/70">@entry.Rank</td>
+                                            <td class="py-1.5 px-2.5">@entry.PlayerName</td>
+                                            <td class="py-1.5 px-2.5 text-right">@entry.Score.ToString("N0")</td>
+                                            <td class="py-1.5 px-2.5 text-right text-sub/80">@entry.Wpm.ToString("0.#")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
             }
         </div>
 
@@ -95,7 +129,7 @@
     // overwritten whenever the parent re-renders (e.g. on every mouse move/click).
     private GameMode _mode;
     private Difficulty _difficulty;
-    private EndlessHighScore? _endlessHighScore;
+    private IReadOnlyList<LeaderboardEntry> _leaderboard = [];
 
     protected override void OnInitialized()
     {
@@ -105,7 +139,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _endlessHighScore = await HighScoreService.GetEndlessHighScoreAsync();
+        _leaderboard = await HighScoreService.GetTopEntriesAsync();
     }
 
     private async Task OnStartClicked()

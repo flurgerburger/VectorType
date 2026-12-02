@@ -18,20 +18,20 @@ await repo.EnsureInitializedAsync();
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 
-app.MapGet("/api/endless-highscore", async (EndlessHighScoreRepository repository, CancellationToken ct) =>
+app.MapGet("/api/endless-leaderboard", async (EndlessHighScoreRepository repository, CancellationToken ct) =>
 {
-    var record = await repository.GetEndlessHighScoreAsync(ct);
-    return Results.Ok(record);
+    var entries = await repository.GetTopEntriesAsync(ct);
+    return Results.Ok(entries);
 });
 
-app.MapPost("/api/endless-highscore", async (SubmitHighScoreRequest request, EndlessHighScoreRepository repository, CancellationToken ct) =>
+app.MapPost("/api/endless-leaderboard", async (SubmitLeaderboardRequest request, EndlessHighScoreRepository repository, CancellationToken ct) =>
 {
     if (request.Score < 0)
     {
         return Results.BadRequest(new { error = "Score must be non-negative." });
     }
 
-    var result = await repository.TryUpdateEndlessHighScoreAsync(request.Score, request.Wpm, ct);
+    var result = await repository.TrySubmitScoreAsync(request.PlayerName, request.Score, request.Wpm, ct);
     return Results.Ok(result);
 });
 
@@ -39,4 +39,4 @@ app.MapFallbackToFile("index.html");
 
 app.Run();
 
-public record SubmitHighScoreRequest(int Score, decimal Wpm);
+public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm);

@@ -61,8 +61,11 @@
             }
         };
 
-        // Auto-refocus typing input on document click
-        document.addEventListener('click', function () {
+        // Auto-refocus typing input on document click (unless clicking another input)
+        document.addEventListener('click', function (e) {
+            if (e.target && e.target.tagName === 'INPUT') {
+                return;
+            }
             const input = document.querySelector('input');
             if (input) {
                 input.focus();
