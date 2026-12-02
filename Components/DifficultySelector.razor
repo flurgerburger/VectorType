@@ -13,23 +13,23 @@
         <div class="flex flex-col gap-2">
             <span class="text-xs text-sub tracking-wider">mode</span>
             <div class="flex gap-3">
-                <button type="button" @onclick="() => SelectedMode = GameMode.Normal"
+                <button type="button" @onclick="() => _mode = GameMode.Normal"
                         class="flex-1 py-3 px-4 rounded-lg text-sm transition-all border
-                               @(SelectedMode == GameMode.Normal
+                               @(_mode == GameMode.Normal
                                    ? "bg-main/10 border-main/30 text-main"
                                    : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
                     normal
                 </button>
-                <button type="button" @onclick="() => SelectedMode = GameMode.Endless"
+                <button type="button" @onclick="() => _mode = GameMode.Endless"
                         class="flex-1 py-3 px-4 rounded-lg text-sm transition-all border
-                               @(SelectedMode == GameMode.Endless
+                               @(_mode == GameMode.Endless
                                    ? "bg-main/10 border-main/30 text-main"
                                    : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
                     endless
                 </button>
             </div>
             <p class="text-[11px] text-sub/70 mt-1">
-                @(SelectedMode == GameMode.Normal
+                @(_mode == GameMode.Normal
                     ? "clear all waves and defeat the boss to win."
                     : "infinite scaling. survive as long as you can.")
             </p>
@@ -39,23 +39,23 @@
         <div class="flex flex-col gap-2">
             <span class="text-xs text-sub tracking-wider">difficulty</span>
             <div class="flex gap-3">
-                <button type="button" @onclick="() => SelectedDifficulty = Difficulty.Easy"
+                <button type="button" @onclick="() => _difficulty = Difficulty.Easy"
                         class="flex-1 py-3 px-4 rounded-lg text-sm transition-all border
-                               @(SelectedDifficulty == Difficulty.Easy
+                               @(_difficulty == Difficulty.Easy
                                    ? "bg-main/10 border-main/30 text-main"
                                    : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
                     easy
                 </button>
-                <button type="button" @onclick="() => SelectedDifficulty = Difficulty.Medium"
+                <button type="button" @onclick="() => _difficulty = Difficulty.Medium"
                         class="flex-1 py-3 px-4 rounded-lg text-sm transition-all border
-                               @(SelectedDifficulty == Difficulty.Medium
+                               @(_difficulty == Difficulty.Medium
                                    ? "bg-main/10 border-main/30 text-main"
                                    : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
                     medium
                 </button>
-                <button type="button" @onclick="() => SelectedDifficulty = Difficulty.Hard"
+                <button type="button" @onclick="() => _difficulty = Difficulty.Hard"
                         class="flex-1 py-3 px-4 rounded-lg text-sm transition-all border
-                               @(SelectedDifficulty == Difficulty.Hard
+                               @(_difficulty == Difficulty.Hard
                                    ? "bg-main/10 border-main/30 text-main"
                                    : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
                     hard
@@ -83,8 +83,19 @@
     [Parameter] public Difficulty SelectedDifficulty { get; set; } = Difficulty.Medium;
     [Parameter] public EventCallback<(GameMode mode, Difficulty diff)> OnStart { get; set; }
 
+    // Local selection state. Writing to the [Parameter] properties directly gets
+    // overwritten whenever the parent re-renders (e.g. on every mouse move/click).
+    private GameMode _mode;
+    private Difficulty _difficulty;
+
+    protected override void OnInitialized()
+    {
+        _mode = SelectedMode;
+        _difficulty = SelectedDifficulty;
+    }
+
     private async Task OnStartClicked()
     {
-        await OnStart.InvokeAsync((SelectedMode, SelectedDifficulty));
+        await OnStart.InvokeAsync((_mode, _difficulty));
     }
 }
