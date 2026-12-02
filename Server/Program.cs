@@ -31,12 +31,12 @@ app.MapPost("/api/endless-leaderboard", async (SubmitLeaderboardRequest request,
         return Results.BadRequest(new { error = "Only Hard difficulty qualifies for the endless leaderboard." });
     }
 
-    if (request.Score < 0)
+    if (request.Score < 0 || request.WavesCleared < 0)
     {
-        return Results.BadRequest(new { error = "Score must be non-negative." });
+        return Results.BadRequest(new { error = "Score and waves cleared must be non-negative." });
     }
 
-    var result = await repository.TrySubmitScoreAsync(request.PlayerName, request.Score, request.Wpm, ct);
+    var result = await repository.TrySubmitScoreAsync(request.PlayerName, request.Score, request.Wpm, request.WavesCleared, ct);
     return Results.Ok(result);
 });
 
@@ -55,5 +55,5 @@ app.MapFallbackToFile("index.html");
 
 app.Run();
 
-public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm, string? Difficulty = null);
+public record SubmitLeaderboardRequest(string? PlayerName, int Score, decimal Wpm, int WavesCleared = 0, string? Difficulty = null);
 public record UpdateLeaderboardNameRequest(DateTimeOffset CreatedAt, int Score, string? PlayerName);

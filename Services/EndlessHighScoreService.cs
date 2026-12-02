@@ -27,7 +27,7 @@ public class EndlessHighScoreService
         }
     }
 
-    public async Task<LeaderboardSubmitResult?> TrySubmitScoreAsync(long score, double wpm, Difficulty difficulty)
+    public async Task<LeaderboardSubmitResult?> TrySubmitScoreAsync(long score, double wpm, int wavesCleared, Difficulty difficulty)
     {
         if (difficulty != Difficulty.Hard)
         {
@@ -38,12 +38,14 @@ public class EndlessHighScoreService
         {
             int safeScore = (int)Math.Clamp(score, 0, int.MaxValue);
             decimal safeWpm = Math.Round((decimal)Math.Clamp(wpm, 0, 300), 1);
+            int safeWaves = Math.Max(0, wavesCleared);
 
             var response = await _http.PostAsJsonAsync("api/endless-leaderboard", new
             {
                 playerName = PlayerName,
                 score = safeScore,
                 wpm = safeWpm,
+                wavesCleared = safeWaves,
                 difficulty = difficulty.ToString()
             });
 

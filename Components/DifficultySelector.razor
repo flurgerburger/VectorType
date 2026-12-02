@@ -60,6 +60,7 @@
                                     <tr>
                                         <th class="py-1.5 px-2.5 font-normal">#</th>
                                         <th class="py-1.5 px-2.5 font-normal">pilot</th>
+                                        <th class="py-1.5 px-2.5 font-normal text-right">waves</th>
                                         <th class="py-1.5 px-2.5 font-normal text-right">score</th>
                                         <th class="py-1.5 px-2.5 font-normal text-right">wpm</th>
                                     </tr>
@@ -70,6 +71,7 @@
                                         <tr class="@(entry.Rank == 1 ? "text-caret" : "text-main/90")">
                                             <td class="py-1.5 px-2.5 text-sub/70">@entry.Rank</td>
                                             <td class="py-1.5 px-2.5 max-w-[200px] truncate">@entry.PlayerName</td>
+                                            <td class="py-1.5 px-2.5 text-right text-sub/80">@entry.WavesCleared</td>
                                             <td class="py-1.5 px-2.5 text-right">@entry.Score.ToString("N0")</td>
                                             <td class="py-1.5 px-2.5 text-right text-sub/80">@entry.Wpm.ToString("0.#")</td>
                                         </tr>

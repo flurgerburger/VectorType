@@ -184,6 +184,7 @@
         _endlessLeaderboardResult = await HighScoreService.TrySubmitScoreAsync(
             Engine.Stats.Score,
             Engine.Stats.CurrentWpm,
+            Math.Max(0, Engine.CurrentWave - 1),
             Engine.Difficulty);
         await InvokeAsync(StateHasChanged);
     }
