@@ -112,31 +112,35 @@
             </div>
         </div>
 
-        <!-- Backspace Behavior -->
-        <div class="flex flex-col gap-2">
-            <span class="text-xs text-sub tracking-wider">backspace</span>
-            <div class="flex gap-3">
-                <button type="button" @onclick="() => _backspaceMode = BackspaceMode.DeselectTarget"
-                        class="flex-1 py-2.5 px-4 rounded-lg text-sm transition-all border
-                               @(_backspaceMode == BackspaceMode.DeselectTarget
-                                   ? "bg-main/10 border-main/30 text-main"
-                                   : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
-                    deselect target
-                </button>
-                <button type="button" @onclick="() => _backspaceMode = BackspaceMode.DeleteLetter"
-                        class="flex-1 py-2.5 px-4 rounded-lg text-sm transition-all border
-                               @(_backspaceMode == BackspaceMode.DeleteLetter
-                                   ? "bg-main/10 border-main/30 text-main"
-                                   : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
-                    delete letter
-                </button>
+        <!-- Instructions & Backspace Toggle -->
+        <div class="flex items-start justify-between gap-4">
+            <div class="text-[11px] text-sub/60 space-y-1">
+                <div>type to auto-lock the nearest matching enemy.</div>
+                <div>esc to pause.</div>
             </div>
-        </div>
 
-        <!-- Instructions -->
-        <div class="text-[11px] text-sub/60 space-y-1">
-            <div>type to auto-lock the nearest matching enemy.</div>
-            <div>@(_backspaceMode == BackspaceMode.DeleteLetter ? "backspace to delete a letter or clear a mistype. esc to pause." : "backspace to release a locked target. esc to pause.")</div>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xs text-sub tracking-wider">
+                        backspace: <span class="text-main">@(_backspaceMode == BackspaceMode.DeleteLetter ? "delete letter" : "deselect")</span>
+                    </span>
+                    <button type="button"
+                            role="switch"
+                            aria-checked="@(_backspaceMode == BackspaceMode.DeleteLetter)"
+                            aria-label="Toggle backspace mode"
+                            @onclick="ToggleBackspaceMode"
+                            class="w-9 h-5 rounded-full p-0.5 transition-colors duration-200 flex items-center cursor-pointer
+                                   @(_backspaceMode == BackspaceMode.DeleteLetter ? "bg-caret" : "bg-sub/30")">
+                        <span class="w-4 h-4 rounded-full bg-main transition-transform duration-200
+                                     @(_backspaceMode == BackspaceMode.DeleteLetter ? "translate-x-4" : "translate-x-0")"></span>
+                    </button>
+                </div>
+                <div class="text-[11px] text-sub/60 text-right">
+                    @(_backspaceMode == BackspaceMode.DeleteLetter
+                        ? "deletes a letter or clears a mistype."
+                        : "releases the currently locked target.")
+                </div>
+            </div>
         </div>
 
         <!-- Start -->
@@ -171,6 +175,13 @@
     protected override async Task OnInitializedAsync()
     {
         _leaderboard = await HighScoreService.GetTopEntriesAsync();
+    }
+
+    private void ToggleBackspaceMode()
+    {
+        _backspaceMode = _backspaceMode == BackspaceMode.DeselectTarget
+            ? BackspaceMode.DeleteLetter
+            : BackspaceMode.DeselectTarget;
     }
 
     private async Task OnStartClicked()
