@@ -28,7 +28,7 @@
     <Hud Engine="@Engine" Sound="@Sound" OnReturnToMenu="@HandleReturnToMenu" IsTyping="@_isTyping" />
 
     <!-- Open Gameplay Arena -->
-    <div class="relative flex-1 w-full overflow-hidden">
+    <div class="relative flex-1 w-full overflow-hidden" @ref="_arenaContainer">
 
         <!-- Vector Tracers, Target-Lock Tether, Geometric Shards & Shockwave Rings -->
         @if (Engine.State is GameState.Playing or GameState.BossFight or GameState.Paused)
@@ -142,10 +142,18 @@
 
 @code {
     private ElementReference _gameContainer;
+    private ElementReference _arenaContainer;
     private ElementReference _keystrokeInput;
+    private DotNetObjectReference<GameView>? _dotNetRef;
     private bool _isTyping = false;
     private bool _endlessScoreSubmitted = false;
     private LeaderboardSubmitResult? _endlessLeaderboardResult;
+
+    private sealed class ViewportSize
+    {
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
 
     protected override void OnInitialized()
     {
@@ -156,8 +164,40 @@
     {
         if (firstRender)
         {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await SyncViewportSizeAsync();
+            try
+            {
+                await JS.InvokeVoidAsync("vectorTypeViewport.registerResize", _dotNetRef, _arenaContainer);
+            }
+            catch
+            {
+                // Ignore JS interop failures during teardown
+            }
             await FocusInputAsync();
         }
+    }
+
+    private async Task SyncViewportSizeAsync()
+    {
+        try
+        {
+            var size = await JS.InvokeAsync<ViewportSize>("vectorTypeViewport.getSize", _arenaContainer);
+            if (size != null)
+            {
+                Engine.SetViewportSize(size.Width, size.Height);
+            }
+        }
+        catch
+        {
+            // Fallback to default viewport dimensions
+        }
+    }
+
+    [JSInvokable]
+    public void OnViewportResized(double width, double height)
+    {
+        Engine.SetViewportSize(width, height);
     }
 
     private void HandleEngineStateChanged()
@@ -276,6 +316,15 @@
     public async ValueTask DisposeAsync()
     {
         Engine.StateChanged -= HandleEngineStateChanged;
+        try
+        {
+            await JS.InvokeVoidAsync("vectorTypeViewport.unregisterResize");
+        }
+        catch
+        {
+            // Ignore JS interop failures during teardown
+        }
+        _dotNetRef?.Dispose();
         await Engine.DisposeAsync();
     }
 }

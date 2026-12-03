@@ -1,10 +1,11 @@
 @using VectorType.Models
+@using System.Globalization
 
-<div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none select-none z-20"
-     style="left: @(Enemy.X)%; top: @(Enemy.Y)%;">
+<div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none select-none @(Enemy.IsTargeted ? "z-30" : "z-20")"
+     style="left: @(Enemy.X.ToString("F3", CultureInfo.InvariantCulture))%; top: @(Enemy.Y.ToString("F3", CultureInfo.InvariantCulture))%;">
 
     <!-- Target Word floating cleanly above the geometric wireframe -->
-    <div class="mb-2 font-mono text-base sm:text-lg font-medium tracking-wide whitespace-nowrap">
+    <div class="mb-2 font-mono text-base sm:text-lg font-medium tracking-wide whitespace-nowrap @(Enemy.IsTargeted ? "bg-bg/90 px-2 py-0.5 rounded border border-caret/50 shadow-[0_0_12px_rgba(56,189,248,0.25)]" : "")">
         @if (Enemy.TypedProgress > 0)
         {
             <span class="text-main">@Enemy.TypedSubstring</span>
