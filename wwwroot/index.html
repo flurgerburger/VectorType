@@ -63,6 +63,34 @@
             }
         };
 
+        window.vectorTypeViewport = {
+            getSize: function (el) {
+                if (el && el.getBoundingClientRect) {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.width > 0 && rect.height > 0) {
+                        return { width: rect.width, height: rect.height };
+                    }
+                }
+                return { width: window.innerWidth || 1280, height: window.innerHeight || 720 };
+            },
+            registerResize: function (dotNetRef, el) {
+                if (window._vtResizeHandler) {
+                    window.removeEventListener('resize', window._vtResizeHandler);
+                }
+                window._vtResizeHandler = function () {
+                    const size = window.vectorTypeViewport.getSize(el);
+                    dotNetRef.invokeMethodAsync('OnViewportResized', size.width, size.height);
+                };
+                window.addEventListener('resize', window._vtResizeHandler);
+            },
+            unregisterResize: function () {
+                if (window._vtResizeHandler) {
+                    window.removeEventListener('resize', window._vtResizeHandler);
+                    window._vtResizeHandler = null;
+                }
+            }
+        };
+
         // Auto-refocus typing input on document click (unless clicking another input)
         document.addEventListener('click', function (e) {
             if (e.target && e.target.tagName === 'INPUT') {

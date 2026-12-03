@@ -75,6 +75,34 @@ public class GameEngine : IAsyncDisposable
     public double ScreenShakeTimer { get; private set; } = 0.0;
     public double DangerWarningIntensity { get; private set; } = 0.0; // 0 to 1
 
+    // Viewport dimensions (px) for responsive full-unit collision & bounds math
+    private const double DefaultViewportWidthPx = 1280.0;
+    private const double DefaultViewportHeightPx = 720.0;
+    public double ViewportWidthPx { get; private set; } = DefaultViewportWidthPx;
+    public double ViewportHeightPx { get; private set; } = DefaultViewportHeightPx;
+
+    private readonly record struct EnemyBounds(
+        double Left,
+        double Right,
+        double Top,
+        double Bottom,
+        double Width,
+        double Height);
+
+    public void SetViewportSize(double widthPx, double heightPx)
+    {
+        if (widthPx > 100.0 && heightPx > 100.0)
+        {
+            ViewportWidthPx = widthPx;
+            ViewportHeightPx = heightPx;
+
+            foreach (var enemy in _enemies)
+            {
+                ClampEnemyAnchorAndPosition(enemy);
+            }
+        }
+    }
+
     // Events for reactive Blazor rendering
     public event Action? StateChanged;
     public event Action? ScreenShaken;
@@ -299,22 +327,16 @@ public class GameEngine : IAsyncDisposable
             SpawnEnemy();
         }
 
-        // 2. Enemy Movement & Collision with Player Defense Perimeter
+        // 2. Enemy Movement, Vertical Speed Capping & Anchor-Based Repulsion
+        if (_enemies.Count > 0)
+        {
+            UpdateEnemyPositionsAndCollisions(dt);
+        }
+
+        // Check if any enemy crossed the player's defense line (Y >= 88.0%)
         for (int i = _enemies.Count - 1; i >= 0; i--)
         {
             var enemy = _enemies[i];
-            
-            // Move downwards
-            enemy.Y += enemy.Speed * dt;
-
-            // Sinusoidal/Glitch movement for scouts and glitch drones
-            if (enemy.Type is EnemyType.Glitch or EnemyType.Scout)
-            {
-                enemy.SineOffset += dt * enemy.SineFrequency;
-                enemy.X = Math.Clamp(enemy.BaseX + Math.Sin(enemy.SineOffset) * enemy.SineAmplitude, 8.0, 92.0);
-            }
-
-            // Check if enemy crossed the player's defense line (Y >= 88.0%)
             if (enemy.Y >= 88.0)
             {
                 await HandleEnemyBreachedAsync(enemy);
@@ -382,8 +404,13 @@ public class GameEngine : IAsyncDisposable
 
             if (boss.IsTimeExpired)
             {
-                // Boss unleashes core blast (-0.5 heart)
-                await TriggerHeartDamageAsync(0.5);
+                // Boss unleashes core blast: 1 or 2 hearts of damage to create real urgency
+                double bossHeartDamage = _bosses.Count == 1
+                    ? (Difficulty == Difficulty.Hard || boss.TimeoutCount > 0 ? 2.0 : 1.0)
+                    : 1.0;
+
+                boss.TimeoutCount++;
+                await TriggerHeartDamageAsync(bossHeartDamage);
                 if (CurrentHearts <= 0)
                 {
                     await TriggerGameOverAsync();
@@ -391,7 +418,8 @@ public class GameEngine : IAsyncDisposable
                 }
                 // Reset boss timer with penalty
                 boss.TimeRemainingSeconds = Config.BossTimeLimitSeconds * 0.5;
-                TriggerScreenShake(0.05);
+                BossPenaltyFlashTimer = 0.4;
+                TriggerScreenShake(0.2);
                 await _sound.PlayBossAlarmAsync();
             }
         }
@@ -486,10 +514,6 @@ public class GameEngine : IAsyncDisposable
         var activeWords = _enemies.Select(e => e.Word).ToList();
         string word = _wordBank.GetWord(Difficulty, type, activeWords);
 
-        // Distribute horizontally across 7 lanes (11%, 23%, 35%, 47%, 59%, 71%, 83%)
-        int lane = _rnd.Next(7);
-        double posX = 11.0 + (lane * 12.0) + (_rnd.NextDouble() * 3.0 - 1.5);
-
         double speed = GetCurrentSpeed();
         int basePoints = 100;
 
@@ -514,20 +538,316 @@ public class GameEngine : IAsyncDisposable
             basePoints = 150;
         }
 
+        bool isTankWord = type == EnemyType.Cruiser || word.Length >= 10;
+        double sineAmplitude = isTankWord
+            ? 0.35
+            : type switch
+            {
+                EnemyType.Scout => 4.2,
+                EnemyType.Glitch => 4.0,
+                _ => 1.8
+            };
+
+        double sineFrequency = isTankWord
+            ? 0.9
+            : type switch
+            {
+                EnemyType.Scout => 2.0 + (_rnd.NextDouble() * 0.4),
+                EnemyType.Glitch => 2.1 + (_rnd.NextDouble() * 0.5),
+                _ => 1.4 + (_rnd.NextDouble() * 0.4)
+            };
+
+        double spawnY = 4.0 + (_rnd.NextDouble() * 3.0);
+        double sinePhase = _rnd.NextDouble() * Math.PI * 2.0;
+
         var enemy = new Enemy
         {
             Word = word,
-            X = posX,
-            BaseX = posX,
-            Y = 4.0 + (_rnd.NextDouble() * 3.0),
+            Y = spawnY,
             Speed = speed,
             Type = type,
             PointsValue = basePoints,
-            SineOffset = _rnd.NextDouble() * Math.PI * 2,
-            LaneIndex = lane
+            SinePhase = sinePhase,
+            SineOffset = sinePhase,
+            SineTime = 0.0,
+            SineAmplitude = sineAmplitude,
+            SineFrequency = sineFrequency
         };
 
+        enemy.BaseX = ChooseSpawnAnchorX(enemy);
+        ClampEnemyAnchorAndPosition(enemy);
+
         _enemies.Add(enemy);
+    }
+
+    private double GetUnitWidthPx(Enemy enemy)
+    {
+        bool isSmallScreen = ViewportWidthPx < 640.0;
+        double charWidthPx = isSmallScreen ? 10.6 : 12.0;
+        double wordWidthPx = enemy.Word.Length * charWidthPx;
+        const double shapeWidthPx = 40.0;
+        const double paddingXPx = 20.0;
+        return Math.Max(wordWidthPx, shapeWidthPx) + paddingXPx;
+    }
+
+    private EnemyBounds GetEnemyBounds(Enemy enemy)
+    {
+        return GetEnemyBoundsAt(enemy, enemy.X, enemy.Y);
+    }
+
+    private EnemyBounds GetEnemyBoundsAt(Enemy enemy, double xPct, double yPct)
+    {
+        bool isSmallScreen = ViewportWidthPx < 640.0;
+        double unitWidthPx = GetUnitWidthPx(enemy);
+        double wordHeightPx = isSmallScreen ? 24.0 : 28.0;
+        const double gapPx = 8.0;
+        const double shapeHeightPx = 36.0;
+        double totalUnitHeightPx = wordHeightPx + gapPx + shapeHeightPx;
+        const double paddingYPx = 10.0;
+
+        double centerXPx = (xPct / 100.0) * ViewportWidthPx;
+        double centerYPx = (yPct / 100.0) * ViewportHeightPx;
+
+        double wordTopPx = centerYPx - (totalUnitHeightPx * 0.5);
+        double shapeBottomPx = centerYPx + (totalUnitHeightPx * 0.5);
+
+        double leftPx = centerXPx - (unitWidthPx * 0.5);
+        double rightPx = centerXPx + (unitWidthPx * 0.5);
+        double topPx = wordTopPx - paddingYPx;
+        double bottomPx = shapeBottomPx + paddingYPx;
+
+        return new EnemyBounds(leftPx, rightPx, topPx, bottomPx, unitWidthPx, bottomPx - topPx);
+    }
+
+    private (double MinAnchorPct, double MaxAnchorPct, double MinCenterPct, double MaxCenterPct, double EffectiveAmplitude) GetAnchorBoundsPct(Enemy enemy)
+    {
+        double marginPx = Math.Max(16.0, ViewportWidthPx * 0.025);
+        double halfUnitWidthPx = GetUnitWidthPx(enemy) * 0.5;
+
+        double minCenterPct = ((marginPx + halfUnitWidthPx) / ViewportWidthPx) * 100.0;
+        double maxCenterPct = ((ViewportWidthPx - marginPx - halfUnitWidthPx) / ViewportWidthPx) * 100.0;
+
+        if (minCenterPct >= maxCenterPct)
+        {
+            return (50.0, 50.0, 50.0, 50.0, 0.0);
+        }
+
+        double maxAllowedAmplitude = Math.Max(0.0, (maxCenterPct - minCenterPct) * 0.5);
+        double effectiveAmplitude = Math.Min(enemy.SineAmplitude, maxAllowedAmplitude);
+
+        double minAnchorPct = minCenterPct + effectiveAmplitude;
+        double maxAnchorPct = maxCenterPct - effectiveAmplitude;
+        return (minAnchorPct, maxAnchorPct, minCenterPct, maxCenterPct, effectiveAmplitude);
+    }
+
+    private void ClampEnemyAnchorAndPosition(Enemy enemy)
+    {
+        var (minAnchor, maxAnchor, minCenter, maxCenter, effectiveAmp) = GetAnchorBoundsPct(enemy);
+        enemy.BaseX = Math.Clamp(enemy.BaseX, minAnchor, maxAnchor);
+
+        double rawX = enemy.BaseX + Math.Sin(enemy.SineTime * enemy.SineFrequency + enemy.SinePhase) * effectiveAmp;
+        enemy.X = Math.Clamp(rawX, minCenter, maxCenter);
+    }
+
+    private double ChooseSpawnAnchorX(Enemy newEnemy)
+    {
+        var (minAnchor, maxAnchor, _, _, effectiveAmp) = GetAnchorBoundsPct(newEnemy);
+        if (maxAnchor - minAnchor < 0.5)
+        {
+            return (minAnchor + maxAnchor) * 0.5;
+        }
+
+        const int candidateCount = 21;
+        double step = (maxAnchor - minAnchor) / (candidateCount - 1);
+        double unitWidthPx = GetUnitWidthPx(newEnemy);
+        double clearanceBufferPx = newEnemy.IsTank ? 44.0 : 18.0;
+        double swayPx = (effectiveAmp / 100.0) * ViewportWidthPx;
+
+        double bestAnchor = (minAnchor + maxAnchor) * 0.5;
+        double bestScore = double.NegativeInfinity;
+
+        for (int c = 0; c < candidateCount; c++)
+        {
+            double baseCand = minAnchor + (step * c);
+            double jitter = (_rnd.NextDouble() - 0.5) * step * 0.35;
+            double candAnchor = Math.Clamp(baseCand + jitter, minAnchor, maxAnchor);
+
+            double candCenterPx = (candAnchor / 100.0) * ViewportWidthPx;
+            double candLeft = candCenterPx - (unitWidthPx * 0.5) - clearanceBufferPx - swayPx;
+            double candRight = candCenterPx + (unitWidthPx * 0.5) + clearanceBufferPx + swayPx;
+
+            double minHorizGapPx = double.MaxValue;
+            double overlapPenalty = 0.0;
+
+            foreach (var other in _enemies)
+            {
+                var otherBounds = GetEnemyBounds(other);
+                double otherCenterPx = (other.X / 100.0) * ViewportWidthPx;
+                double otherAnchorPx = (other.BaseX / 100.0) * ViewportWidthPx;
+                double otherHalfW = otherBounds.Width * 0.5;
+                double otherTankBuf = other.IsTank ? 20.0 : 0.0;
+
+                double otherLeft = Math.Min(otherCenterPx, otherAnchorPx) - otherHalfW - otherTankBuf;
+                double otherRight = Math.Max(otherCenterPx, otherAnchorPx) + otherHalfW + otherTankBuf;
+
+                double gapPx = Math.Max(candLeft - otherRight, otherLeft - candRight);
+
+                if (gapPx < 0)
+                {
+                    double spawnZoneWeight = other.Y < 24.0 ? 4.0 : (other.Y < 45.0 ? 2.0 : 0.6);
+                    overlapPenalty += (-gapPx) * spawnZoneWeight;
+                    minHorizGapPx = Math.Min(minHorizGapPx, gapPx);
+                }
+                else
+                {
+                    double weightedGap = other.Y < 45.0 ? gapPx : (gapPx * 1.5) + 30.0;
+                    minHorizGapPx = Math.Min(minHorizGapPx, weightedGap);
+                }
+            }
+
+            double gapReward = minHorizGapPx == double.MaxValue ? 200.0 : Math.Min(minHorizGapPx, 240.0);
+            double score = gapReward - overlapPenalty + (_rnd.NextDouble() * 6.0);
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestAnchor = candAnchor;
+            }
+        }
+
+        return bestAnchor;
+    }
+
+    private void UpdateEnemyPositionsAndCollisions(double dt)
+    {
+        int count = _enemies.Count;
+        var effectiveSpeeds = new double[count];
+
+        // Process from bottom-most enemy upward so trailing faster enemies cap speed to slower units ahead
+        var order = Enumerable.Range(0, count)
+            .OrderByDescending(i => _enemies[i].Y)
+            .ToArray();
+
+        for (int k = 0; k < order.Length; k++)
+        {
+            int idx = order[k];
+            var enemy = _enemies[idx];
+            double effSpeed = enemy.Speed;
+            var boundsE = GetEnemyBounds(enemy);
+            double lookaheadPx = Math.Max(4.0, (effSpeed * dt / 100.0) * ViewportHeightPx);
+
+            for (int m = 0; m < k; m++)
+            {
+                int aheadIdx = order[m];
+                var ahead = _enemies[aheadIdx];
+                if (ahead.Y <= enemy.Y) continue;
+
+                var boundsAhead = GetEnemyBounds(ahead);
+                bool horizBlocked = boundsE.Right > boundsAhead.Left && boundsE.Left < boundsAhead.Right;
+                bool vertCatchingUp = boundsE.Bottom + lookaheadPx >= boundsAhead.Top && boundsE.Top < boundsAhead.Bottom;
+
+                if (horizBlocked && vertCatchingUp)
+                {
+                    effSpeed = Math.Min(effSpeed, effectiveSpeeds[aheadIdx]);
+                }
+            }
+
+            effectiveSpeeds[idx] = effSpeed;
+            enemy.Y += effSpeed * dt;
+            enemy.SineTime += dt;
+            enemy.SineOffset = enemy.SineTime * enemy.SineFrequency + enemy.SinePhase;
+            ClampEnemyAnchorAndPosition(enemy);
+        }
+
+        // Smooth anchor-based horizontal repulsion for overlapping full-unit bounding boxes
+        const double deadzonePx = 2.0;
+        double separationFactor = Math.Clamp(0.32 * (dt / 0.016), 0.18, 0.42);
+        double marginPx = Math.Max(16.0, ViewportWidthPx * 0.025);
+
+        for (int i = 0; i < count; i++)
+        {
+            for (int j = i + 1; j < count; j++)
+            {
+                var a = _enemies[i];
+                var b = _enemies[j];
+
+                var boundsA = GetEnemyBounds(a);
+                var boundsB = GetEnemyBounds(b);
+
+                // Check full vertical span overlap
+                if (boundsA.Bottom <= boundsB.Top || boundsB.Bottom <= boundsA.Top)
+                    continue;
+
+                double overlapPx = Math.Min(boundsA.Right, boundsB.Right) - Math.Max(boundsA.Left, boundsB.Left);
+                if (overlapPx <= deadzonePx)
+                    continue;
+
+                bool aTank = a.IsTank;
+                bool bTank = b.IsTank;
+
+                double weightA;
+                double weightB;
+                int dirA;
+                int dirB;
+
+                if (aTank != bTank)
+                {
+                    // Heavy tank acts as anchor; steer the agile weaver toward the freer side
+                    weightA = aTank ? 0.05 : 0.95;
+                    weightB = bTank ? 0.05 : 0.95;
+
+                    var tank = aTank ? a : b;
+                    var weaver = aTank ? b : a;
+                    var tankBounds = aTank ? boundsA : boundsB;
+                    var weaverBounds = aTank ? boundsB : boundsA;
+
+                    double leftSpace = tankBounds.Left - marginPx;
+                    double rightSpace = (ViewportWidthPx - marginPx) - tankBounds.Right;
+
+                    int weaverDir;
+                    if (Math.Abs(weaver.X - tank.X) < 2.5)
+                    {
+                        weaverDir = rightSpace >= leftSpace ? 1 : -1;
+                    }
+                    else
+                    {
+                        int naturalDir = weaver.X >= tank.X ? 1 : -1;
+                        double sideSpace = naturalDir > 0 ? rightSpace : leftSpace;
+                        double otherSpace = naturalDir > 0 ? leftSpace : rightSpace;
+                        if (sideSpace < weaverBounds.Width * 0.7 && otherSpace > weaverBounds.Width * 1.1)
+                        {
+                            naturalDir = -naturalDir;
+                        }
+                        weaverDir = naturalDir;
+                    }
+
+                    if (aTank)
+                    {
+                        dirA = -weaverDir;
+                        dirB = weaverDir;
+                    }
+                    else
+                    {
+                        dirA = weaverDir;
+                        dirB = -weaverDir;
+                    }
+                }
+                else
+                {
+                    weightA = 0.5;
+                    weightB = 0.5;
+                    dirA = (a.X < b.X || (Math.Abs(a.X - b.X) < 0.01 && string.CompareOrdinal(a.Id, b.Id) < 0)) ? -1 : 1;
+                    dirB = -dirA;
+                }
+
+                double pushPct = (((overlapPx - deadzonePx) * separationFactor) / ViewportWidthPx) * 100.0;
+                a.BaseX += dirA * pushPct * weightA;
+                b.BaseX += dirB * pushPct * weightB;
+
+                ClampEnemyAnchorAndPosition(a);
+                ClampEnemyAnchorAndPosition(b);
+            }
+        }
     }
 
     private double CalculateBossTimeLimit(int totalChars)

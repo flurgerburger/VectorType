@@ -16,9 +16,13 @@ public class Enemy
     public bool IsTargeted { get; set; } = false;
     public bool IsDestroyed { get; set; } = false;
     public double SineOffset { get; set; } = 0.0;
+    public double SinePhase { get; set; } = 0.0;
+    public double SineTime { get; set; } = 0.0;
     public double SineFrequency { get; set; } = 1.8;
     public double SineAmplitude { get; set; } = 4.0;
     public int LaneIndex { get; set; } = 0;
+
+    public bool IsTank => Type == EnemyType.Cruiser || Word.Length >= 10;
 
     public string TypedSubstring => TypedProgress <= Word.Length 
         ? Word[..TypedProgress] 

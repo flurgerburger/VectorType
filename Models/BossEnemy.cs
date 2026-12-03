@@ -11,6 +11,7 @@ public class BossEnemy : Enemy
     public int BossCurrentHealth { get; set; } = 100;
     public int BossShield { get; set; } = 50;
     public int BossMaxShield { get; set; } = 50;
+    public int TimeoutCount { get; set; } = 0;
     public string BossName { get; set; } = "NEXUS OVERLORD";
 
     public BossEnemy()
