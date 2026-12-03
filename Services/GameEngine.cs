@@ -26,6 +26,7 @@ public class GameEngine : IAsyncDisposable
     public GameState State { get; private set; } = GameState.Ready;
     public GameMode Mode { get; private set; } = GameMode.Normal;
     public Difficulty Difficulty { get; private set; } = Difficulty.Medium;
+    public BackspaceMode BackspaceBehavior { get; private set; } = BackspaceMode.DeselectTarget;
     public DifficultyConfig Config { get; private set; } = DifficultyConfig.GetConfig(Difficulty.Medium);
 
     // Player Stats & 5-Heart Fractional Health
@@ -113,12 +114,13 @@ public class GameEngine : IAsyncDisposable
         _sound = sound;
     }
 
-    public async Task StartGameAsync(GameMode mode, Difficulty difficulty)
+    public async Task StartGameAsync(GameMode mode, Difficulty difficulty, BackspaceMode backspaceMode = BackspaceMode.DeselectTarget)
     {
         await StopGameLoopAsync();
 
         Mode = mode;
         Difficulty = difficulty;
+        BackspaceBehavior = backspaceMode;
         Config = DifficultyConfig.GetConfig(difficulty);
 
         CurrentHearts = MaxHearts;
@@ -1293,6 +1295,48 @@ public class GameEngine : IAsyncDisposable
             Life = 0.28,
             MaxLife = 0.28
         });
+    }
+
+    public void HandleBackspace()
+    {
+        if (State is not (GameState.Playing or GameState.BossFight))
+            return;
+
+        if (BackspaceBehavior == BackspaceMode.DeselectTarget)
+        {
+            UntargetCurrentEnemy();
+            return;
+        }
+
+        if (LastKeyWasError)
+        {
+            LastKeyWasError = false;
+            NotifyStateChanged();
+            return;
+        }
+
+        if (TargetEnemy == null)
+            return;
+
+        if (TargetEnemy is BossEnemy boss && _bosses.Contains(boss))
+        {
+            if (boss.StepBack())
+            {
+                NotifyStateChanged();
+            }
+            return;
+        }
+
+        if (_enemies.Contains(TargetEnemy) && TargetEnemy.TypedProgress > 0)
+        {
+            TargetEnemy.TypedProgress--;
+            if (TargetEnemy.TypedProgress == 0)
+            {
+                TargetEnemy.IsTargeted = false;
+                TargetEnemy = null;
+            }
+            NotifyStateChanged();
+        }
     }
 
     public void UntargetCurrentEnemy()

@@ -100,6 +100,7 @@
     {
         <DifficultySelector SelectedMode="@Engine.Mode"
                             SelectedDifficulty="@Engine.Difficulty"
+                            SelectedBackspaceMode="@Engine.BackspaceBehavior"
                             OnStart="@HandleStartGame" />
     }
 
@@ -246,11 +247,11 @@
         }
     }
 
-    private async Task HandleStartGame((GameMode mode, Difficulty diff) selection)
+    private async Task HandleStartGame((GameMode mode, Difficulty diff, BackspaceMode backspace) selection)
     {
         _endlessScoreSubmitted = false;
         _endlessLeaderboardResult = null;
-        await Engine.StartGameAsync(selection.mode, selection.diff);
+        await Engine.StartGameAsync(selection.mode, selection.diff, selection.backspace);
         await FocusInputAsync();
     }
 
@@ -258,7 +259,7 @@
     {
         _endlessScoreSubmitted = false;
         _endlessLeaderboardResult = null;
-        await Engine.StartGameAsync(Engine.Mode, Engine.Difficulty);
+        await Engine.StartGameAsync(Engine.Mode, Engine.Difficulty, Engine.BackspaceBehavior);
         await FocusInputAsync();
     }
 
@@ -291,7 +292,7 @@
 
         if (e.Key == "Backspace")
         {
-            Engine.UntargetCurrentEnemy();
+            Engine.HandleBackspace();
             return;
         }
 

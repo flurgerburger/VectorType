@@ -113,4 +113,25 @@ public class BossEnemy : Enemy
     }
 
     public bool IsTimeExpired => TimeRemainingSeconds <= 0 && !IsDestroyed;
+
+    public bool StepBack()
+    {
+        if (TypedProgress <= 0 || IsDestroyed)
+            return false;
+
+        TypedProgress--;
+        BossCurrentHealth = Math.Max(0, BossMaxHealth - TypedProgress);
+        CurrentHealth = BossCurrentHealth;
+
+        int wordIdx = 0;
+        for (int i = 0; i < TypedProgress && i < Sentence.Length; i++)
+        {
+            if (Sentence[i] == ' ')
+            {
+                wordIdx++;
+            }
+        }
+        CurrentWordIndex = Math.Min(Math.Max(0, Words.Count - 1), wordIdx);
+        return true;
+    }
 }

@@ -112,10 +112,31 @@
             </div>
         </div>
 
+        <!-- Backspace Behavior -->
+        <div class="flex flex-col gap-2">
+            <span class="text-xs text-sub tracking-wider">backspace</span>
+            <div class="flex gap-3">
+                <button type="button" @onclick="() => _backspaceMode = BackspaceMode.DeselectTarget"
+                        class="flex-1 py-2.5 px-4 rounded-lg text-sm transition-all border
+                               @(_backspaceMode == BackspaceMode.DeselectTarget
+                                   ? "bg-main/10 border-main/30 text-main"
+                                   : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
+                    deselect target
+                </button>
+                <button type="button" @onclick="() => _backspaceMode = BackspaceMode.DeleteLetter"
+                        class="flex-1 py-2.5 px-4 rounded-lg text-sm transition-all border
+                               @(_backspaceMode == BackspaceMode.DeleteLetter
+                                   ? "bg-main/10 border-main/30 text-main"
+                                   : "bg-transparent border-sub/20 text-sub hover:text-main hover:border-sub/40")">
+                    delete letter
+                </button>
+            </div>
+        </div>
+
         <!-- Instructions -->
         <div class="text-[11px] text-sub/60 space-y-1">
             <div>type to auto-lock the nearest matching enemy.</div>
-            <div>backspace to release a locked target. esc to pause.</div>
+            <div>@(_backspaceMode == BackspaceMode.DeleteLetter ? "backspace to delete a letter or clear a mistype. esc to pause." : "backspace to release a locked target. esc to pause.")</div>
         </div>
 
         <!-- Start -->
@@ -130,18 +151,21 @@
 @code {
     [Parameter] public GameMode SelectedMode { get; set; } = GameMode.Normal;
     [Parameter] public Difficulty SelectedDifficulty { get; set; } = Difficulty.Medium;
-    [Parameter] public EventCallback<(GameMode mode, Difficulty diff)> OnStart { get; set; }
+    [Parameter] public BackspaceMode SelectedBackspaceMode { get; set; } = BackspaceMode.DeselectTarget;
+    [Parameter] public EventCallback<(GameMode mode, Difficulty diff, BackspaceMode backspace)> OnStart { get; set; }
 
     // Local selection state. Writing to the [Parameter] properties directly gets
     // overwritten whenever the parent re-renders (e.g. on every mouse move/click).
     private GameMode _mode;
     private Difficulty _difficulty;
+    private BackspaceMode _backspaceMode;
     private IReadOnlyList<LeaderboardEntry> _leaderboard = [];
 
     protected override void OnInitialized()
     {
         _mode = SelectedMode;
         _difficulty = SelectedDifficulty;
+        _backspaceMode = SelectedBackspaceMode;
     }
 
     protected override async Task OnInitializedAsync()
@@ -151,6 +175,6 @@
 
     private async Task OnStartClicked()
     {
-        await OnStart.InvokeAsync((_mode, _difficulty));
+        await OnStart.InvokeAsync((_mode, _difficulty, _backspaceMode));
     }
 }
