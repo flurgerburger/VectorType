@@ -516,50 +516,19 @@ public class GameEngine : IAsyncDisposable
         var activeWords = _enemies.Select(e => e.Word).ToList();
         string word = _wordBank.GetWord(Difficulty, type, activeWords);
 
-        double speed = GetCurrentSpeed();
-        int basePoints = 100;
-
-        if (type == EnemyType.Scout)
-        {
-            speed *= 1.18;
-            basePoints = 150;
-        }
-        else if (type == EnemyType.Cruiser)
-        {
-            speed *= 0.88;
-            basePoints = 250;
-        }
-        else if (type == EnemyType.Glitch)
-        {
-            speed *= 1.05;
-            basePoints = 200;
-        }
-        else if (type == EnemyType.Healer)
-        {
-            speed *= 0.92;
-            basePoints = 150;
-        }
+        var enemyConfig = EnemyConfig.Get(type);
+        double wordLengthFactor = EnemyConfig.GetWordLengthSpeedFactor(word.Length, Config);
+        double speed = GetCurrentSpeed() * enemyConfig.SpeedMultiplier * wordLengthFactor;
+        int basePoints = enemyConfig.BasePoints;
 
         bool isTankWord = type == EnemyType.Cruiser || word.Length >= 10;
-        double sineAmplitude = isTankWord
-            ? 0.35
-            : type switch
-            {
-                EnemyType.Scout => 4.2,
-                EnemyType.Glitch => 4.0,
-                _ => 1.8
-            };
-
+        var cruiserConfig = EnemyConfig.Get(EnemyType.Cruiser);
+        double sineAmplitude = isTankWord ? cruiserConfig.SineAmplitude : enemyConfig.SineAmplitude;
         double sineFrequency = isTankWord
-            ? 0.9
-            : type switch
-            {
-                EnemyType.Scout => 2.0 + (_rnd.NextDouble() * 0.4),
-                EnemyType.Glitch => 2.1 + (_rnd.NextDouble() * 0.5),
-                _ => 1.4 + (_rnd.NextDouble() * 0.4)
-            };
+            ? cruiserConfig.SineFrequencyBase
+            : enemyConfig.SineFrequencyBase + (_rnd.NextDouble() * enemyConfig.SineFrequencyJitter);
 
-        double spawnY = 4.0 + (_rnd.NextDouble() * 3.0);
+        double spawnY = 8.0 + (_rnd.NextDouble() * 3.0);
         double sinePhase = _rnd.NextDouble() * Math.PI * 2.0;
 
         var enemy = new Enemy
@@ -604,14 +573,14 @@ public class GameEngine : IAsyncDisposable
         double wordHeightPx = isSmallScreen ? 24.0 : 28.0;
         const double gapPx = 8.0;
         const double shapeHeightPx = 36.0;
-        double totalUnitHeightPx = wordHeightPx + gapPx + shapeHeightPx;
         const double paddingYPx = 10.0;
 
         double centerXPx = (xPct / 100.0) * ViewportWidthPx;
         double centerYPx = (yPct / 100.0) * ViewportHeightPx;
 
-        double wordTopPx = centerYPx - (totalUnitHeightPx * 0.5);
-        double shapeBottomPx = centerYPx + (totalUnitHeightPx * 0.5);
+        // (xPct, yPct) is anchored to the icon center; the word floats above the icon.
+        double shapeBottomPx = centerYPx + (shapeHeightPx * 0.5);
+        double wordTopPx = centerYPx - (shapeHeightPx * 0.5) - gapPx - wordHeightPx;
 
         double leftPx = centerXPx - (unitWidthPx * 0.5);
         double rightPx = centerXPx + (unitWidthPx * 0.5);
@@ -938,8 +907,9 @@ public class GameEngine : IAsyncDisposable
             }
             else
             {
-                // Mistype penalty: nudge targeted enemy closer to the danger line
-                TargetEnemy.Y = Math.Min(87.5, TargetEnemy.Y + 2.0);
+                // Mistype penalty: nudge targeted enemy closer to the danger line based on archetype
+                double penaltyY = EnemyConfig.Get(TargetEnemy.Type).MistakePenaltyY;
+                TargetEnemy.Y = Math.Min(87.5, TargetEnemy.Y + penaltyY);
                 await RegisterFailedKeystrokeAsync();
             }
             return;
@@ -1010,10 +980,11 @@ public class GameEngine : IAsyncDisposable
                 }
                 else
                 {
-                    // Neither boss matched: apply -1.0s penalty to active bosses
+                    // Neither boss matched: apply configured mistype time penalty to active bosses
+                    double bossPenalty = EnemyConfig.Get(EnemyType.Boss).MistakeTimerPenaltySeconds;
                     foreach (var b in _bosses)
                     {
-                        b.TimeRemainingSeconds = Math.Max(0.0, b.TimeRemainingSeconds - 1.0);
+                        b.TimeRemainingSeconds = Math.Max(0.0, b.TimeRemainingSeconds - bossPenalty);
                     }
                     BossPenaltyFlashTimer = 0.25;
                     await RegisterFailedKeystrokeAsync();
@@ -1046,8 +1017,9 @@ public class GameEngine : IAsyncDisposable
         }
         else
         {
-            // Boss mistype penalty: deduct 1.0s from boss timer and flash subtle feedback
-            boss.TimeRemainingSeconds = Math.Max(0.0, boss.TimeRemainingSeconds - 1.0);
+            // Boss mistype penalty: deduct configured time from boss timer and flash subtle feedback
+            double bossPenalty = EnemyConfig.Get(EnemyType.Boss).MistakeTimerPenaltySeconds;
+            boss.TimeRemainingSeconds = Math.Max(0.0, boss.TimeRemainingSeconds - bossPenalty);
             BossPenaltyFlashTimer = 0.25;
             await RegisterFailedKeystrokeAsync();
         }
@@ -1153,11 +1125,7 @@ public class GameEngine : IAsyncDisposable
         Stats.EnemiesBreached++;
         Stats.BreakCombo();
 
-        double heartDamage = enemy.Type switch
-        {
-            EnemyType.Cruiser => 0.5,
-            _ => 0.25
-        };
+        double heartDamage = EnemyConfig.Get(enemy.Type).BreachHeartDamage;
 
         TriggerScreenShake(0.05);
         SpawnShatter(enemy.X, 88.0, 10);
