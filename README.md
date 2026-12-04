@@ -39,15 +39,16 @@ VectorType/
 ├── Components/
 │   ├── BossView.razor               # Mothership dreadnought, health meter, and sentence typing banner
 │   ├── DifficultySelector.razor     # Mode selection (Normal/Endless), callsign, and Top 5 leaderboard table
+│   ├── EnemyIcon.razor              # Vector SVG ship icons for enemy types
 │   ├── EnemyView.razor              # Vector SVG ships, target brackets, threat badges, and letter highlighting
 │   ├── GameOverModal.razor          # System failure screen with match metrics and Endless leaderboard table
 │   ├── Hud.razor                    # Top status bar: Hearts, Wave, Live WPM, Accuracy, and Time
 │   ├── ParticleCanvas.razor         # High-performance SVG layer for laser beams and explosion debris
 │   └── VictoryModal.razor           # Victory celebration banner with rank computation (S+, S, A, B, C)
 ├── Layout/
-│   ├── MainLayout.razor             # Fullscreen cybernetic game shell
-│   └── NavMenu.razor                # Navigation menu
+│   └── MainLayout.razor             # Fullscreen cybernetic game shell
 ├── Models/
+│   ├── BackspaceMode.cs             # Backspace behavior options (clear target vs. single character)
 │   ├── BossEnemy.cs                 # Subclass of Enemy holding complete sentence and word queues
 │   ├── Difficulty.cs                # Easy, Medium, Hard enum
 │   ├── DifficultyConfig.cs          # Speed scaling, word length constraints, spawn rates & boss timers
@@ -71,7 +72,7 @@ VectorType/
 │   ├── Program.cs                   # ASP.NET Core host serving Blazor WASM + /api/endless-leaderboard
 │   └── VectorType.Server.csproj     # ASP.NET Core 9.0 server project
 ├── wwwroot/
-│   ├── css/app.css                  # CRT scanlines, 3D vector floor, starfield, and screen shake
+│   ├── css/app.css                  # Caret blink, micro-shake animation, HUD fade, and scrollbars
 │   ├── js/vector-audio.js           # Pure client-side Web Audio API synthesizer
 │   └── index.html                   # Tailwind setup, font definitions, and audio bootstrap
 ├── Dockerfile                       # Multi-stage .NET 9 build and ASP.NET Core runtime container
