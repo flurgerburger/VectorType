@@ -1,0 +1,68 @@
+@using VectorType.Models
+
+@switch (Type)
+{
+    case EnemyType.Scout:
+        <svg viewBox="0 0 32 32" class="@ResolvedSizeClass">
+            <polygon points="16,27 27,7 5,7" fill="none" stroke="@StrokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+        </svg>
+        break;
+
+    case EnemyType.Drone:
+        <svg viewBox="0 0 32 32" class="@ResolvedSizeClass">
+            <polygon points="16,4 28,16 16,28 4,16" fill="none" stroke="@StrokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+        </svg>
+        break;
+
+    case EnemyType.Cruiser:
+        <svg viewBox="0 0 32 32" class="@ResolvedSizeClass">
+            <polygon points="16,3 27,9 27,23 16,29 5,23 5,9" fill="none" stroke="@StrokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+            <polygon points="16,10 21,16 16,22 11,16" fill="none" stroke="@StrokeColor" stroke-width="1" />
+        </svg>
+        break;
+
+    case EnemyType.Glitch:
+        <svg viewBox="0 0 32 32" class="@ResolvedSizeClass">
+            <rect x="6" y="6" width="20" height="20" fill="none" stroke="@StrokeColor" stroke-width="1.5" />
+        </svg>
+        break;
+
+    case EnemyType.Healer:
+        <svg viewBox="0 0 32 32" class="@ResolvedSizeClass">
+            <polygon points="13,5 19,5 19,13 27,13 27,19 19,19 19,27 13,27 13,19 5,19 5,13 13,13"
+                     fill="none" stroke="@StrokeColor" stroke-width="1.5" stroke-linejoin="miter" />
+        </svg>
+        break;
+
+    case EnemyType.Boss:
+        <svg viewBox="0 0 80 80" class="@ResolvedSizeClass">
+            <polygon points="26,6 54,6 74,26 74,54 54,74 26,74 6,54 6,26"
+                     fill="none" stroke="@ResolvedOuterStroke" stroke-width="2" stroke-linejoin="miter" />
+            <polygon points="40,16 64,40 40,64 16,40"
+                     fill="none" stroke="@ResolvedInnerStroke" stroke-width="1.5" stroke-linejoin="miter" />
+            <line x1="40" y1="2" x2="40" y2="12" stroke="@ResolvedInnerStroke" stroke-width="1.5" />
+            <line x1="40" y1="68" x2="40" y2="78" stroke="@ResolvedInnerStroke" stroke-width="1.5" />
+            <line x1="2" y1="40" x2="12" y2="40" stroke="@ResolvedInnerStroke" stroke-width="1.5" />
+            <line x1="68" y1="40" x2="78" y2="40" stroke="@ResolvedInnerStroke" stroke-width="1.5" />
+            <rect x="38" y="38" width="4" height="4" fill="@ResolvedInnerStroke" />
+        </svg>
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public EnemyType Type { get; set; }
+    [Parameter] public string StrokeColor { get; set; } = "#71717A";
+    [Parameter] public string? OuterStrokeColor { get; set; }
+    [Parameter] public string? InnerStrokeColor { get; set; }
+    [Parameter] public string? SizeClass { get; set; }
+
+    private string ResolvedOuterStroke => OuterStrokeColor ?? StrokeColor;
+    private string ResolvedInnerStroke => InnerStrokeColor ?? StrokeColor;
+
+    private string ResolvedSizeClass => SizeClass ?? Type switch
+    {
+        EnemyType.Cruiser => "w-8 h-8",
+        EnemyType.Boss => "w-16 h-16",
+        _ => "w-7 h-7"
+    };
+}
