@@ -18,24 +18,10 @@
             string innerStroke = HasPenaltyFlash ? "#EF4444" : ((Boss.IsTargeted || !IsDoubleBoss) ? "#38BDF8" : "#71717A");
         }
 
-        <svg viewBox="0 0 80 80" class="@(IsDoubleBoss ? "w-14 h-14" : "w-16 h-16")">
-            <!-- Outer sharp octagon (2px stroke) -->
-            <polygon points="26,6 54,6 74,26 74,54 54,74 26,74 6,54 6,26"
-                     fill="none" stroke="@outerStroke" stroke-width="2" stroke-linejoin="miter" />
-
-            <!-- Inner diamond core (1.5px stroke) -->
-            <polygon points="40,16 64,40 40,64 16,40"
-                     fill="none" stroke="@innerStroke" stroke-width="1.5" stroke-linejoin="miter" />
-
-            <!-- Crown & crosshair ticks -->
-            <line x1="40" y1="2" x2="40" y2="12" stroke="@innerStroke" stroke-width="1.5" />
-            <line x1="40" y1="68" x2="40" y2="78" stroke="@innerStroke" stroke-width="1.5" />
-            <line x1="2" y1="40" x2="12" y2="40" stroke="@innerStroke" stroke-width="1.5" />
-            <line x1="68" y1="40" x2="78" y2="40" stroke="@innerStroke" stroke-width="1.5" />
-
-            <!-- Inner reticle dot -->
-            <rect x="38" y="38" width="4" height="4" fill="@innerStroke" />
-        </svg>
+        <EnemyIcon Type="EnemyType.Boss"
+                   OuterStrokeColor="@outerStroke"
+                   InnerStrokeColor="@innerStroke"
+                   SizeClass="@(IsDoubleBoss ? "w-14 h-14" : "w-16 h-16")" />
     </div>
 </div>
 
@@ -67,7 +53,7 @@
         <span>@Boss.TimeRemainingSeconds.ToString("F1")s</span>
         @if (HasPenaltyFlash)
         {
-            <span class="text-xs text-error">-1.0s</span>
+            <span class="text-xs text-error">-@(EnemyConfig.Get(EnemyType.Boss).MistakeTimerPenaltySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))s</span>
         }
     </div>
 
